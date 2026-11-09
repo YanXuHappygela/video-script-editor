@@ -11,6 +11,7 @@ import {
   Scissors,
   SkipBack,
   SkipForward,
+  Trash2,
   Type,
   Volume2,
   VolumeX,
@@ -38,6 +39,9 @@ export function Timeline() {
   const setRate = useEditor((s) => s.setRate);
   const setVolume = useEditor((s) => s.setVolume);
   const splitAtPlayhead = useEditor((s) => s.splitAtPlayhead);
+  const sceneSel = useEditor((s) => s.sceneSel);
+  const selectScene = useEditor((s) => s.selectScene);
+  const deleteSelectedScene = useEditor((s) => s.deleteSelectedScene);
   const showToast = useEditor((s) => s.showToast);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -162,6 +166,17 @@ export function Timeline() {
           Split
         </button>
 
+        {sceneSel ? (
+          <button
+            className="chip-btn danger"
+            onClick={deleteSelectedScene}
+            title="Delete the selected segment (Delete)"
+          >
+            <Trash2 size={14} strokeWidth={1.9} />
+            Delete segment {program.scenes.find((s) => s.id === sceneSel)?.label ?? ''}
+          </button>
+        ) : null}
+
         <span className="readout">
           <span className="now">{formatPrecise(playhead)}</span>
           <span>/</span>
@@ -271,10 +286,17 @@ export function Timeline() {
                     return (
                       <div
                         key={scene.id}
-                        className={`clip ${scene.id === activeSceneId ? 'active' : ''}`}
+                        className={`clip ${scene.id === activeSceneId ? 'active' : ''} ${
+                          scene.id === sceneSel ? 'selected' : ''
+                        }`}
                         style={{ left: scene.compStart * pps, width: w }}
-                        title={`Scene ${scene.label} · ${(scene.compEnd - scene.compStart).toFixed(1)}s`}
-                        onPointerDown={startScrub}
+                        title={`Segment ${scene.label} · ${(
+                          scene.compEnd - scene.compStart
+                        ).toFixed(1)}s${scene.id === sceneSel ? ' — selected, press Delete' : ''}`}
+                        onPointerDown={(e) => {
+                          selectScene(scene.id);
+                          startScrub(e);
+                        }}
                       >
                         <div className="clip-strip">
                           {Array.from({ length: cells }).map((_, k) => {

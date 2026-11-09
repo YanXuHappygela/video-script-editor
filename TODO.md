@@ -74,3 +74,12 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
   timings, a poster and a thumbnail sprite so the editor is usable on first open.
 - TypeScript project builds cleanly (`tsc --noEmit` + `vite build`), static output, checkpointed and
   published.
+
+## Revision round 2
+
+- text cursor selection: drag over 13 words selected 13, cut them (runtime 1:03.0 → 0:57.7);
+  Shift+ArrowRight x3 selected 4, a plain Arrow collapsed to 1.
+- crop: enter, 9:16 preset, check button applied (stage switched to the cropped 406×720 frame,
+  toast confirmed); Esc during a second crop restored the applied frame.
+- segments: clicking clip B selected it and showed `Delete segment B`; Delete removed its 51 words
+  (1:03.0 → 0:48.9) and the emptied clip left the strip.

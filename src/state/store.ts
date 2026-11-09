@@ -44,7 +44,7 @@ export type Snapshot = {
 
 export type Selection = { a: number; b: number };
 
-export type PanelKind = 'none' | 'transform' | 'effects' | 'shortcuts';
+export type PanelKind = 'none' | 'crop' | 'shortcuts';
 
 type EditorState = {
   title: string;
@@ -60,7 +60,9 @@ type EditorState = {
 
   selection: Selection | null;
   anchor: number | null;
-
+  caret: number;
+  sceneSel: string | null;
+  cropBefore: { rect: Rect; aspect: AspectKey } | null;
   playhead: number;
   playing: boolean;
   rate: number;
@@ -81,7 +83,10 @@ type EditorState = {
 
   select: (index: number, extend?: boolean) => void;
   selectRange: (a: number, b: number) => void;
+  moveCaret: (delta: number, extend?: boolean) => void;
   clearSelection: () => void;
+  selectScene: (id: string | null) => void;
+  deleteSelectedScene: () => void;
   removeSelection: () => void;
   restoreSelection: () => void;
   restoreWord: (id: string) => void;
@@ -105,7 +110,9 @@ type EditorState = {
   setAspect: (aspect: AspectKey) => void;
   resetCrop: () => void;
   setEffects: (effects: Partial<Effects>) => void;
-  toggleCropMode: (on?: boolean) => void;
+  enterCrop: () => void;
+  confirmCrop: () => void;
+  cancelCrop: () => void;
   setShowCropped: (on: boolean) => void;
 
   setShowRemoved: (on: boolean) => void;
@@ -194,6 +201,9 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     showRemoved: true,
     zoom: 60,
+    caret: 0,
+    sceneSel: null,
+    cropBefore: null,
     cropMode: false,
     showCropped: false,
     panel: 'none',
@@ -208,14 +218,42 @@ export const useEditor = create<EditorState>()((set, get) => {
       const anchor = extend && st.anchor !== null ? st.anchor : index;
       set({
         anchor,
+        caret: index,
+        sceneSel: null,
         selection: { a: Math.min(anchor, index), b: Math.max(anchor, index) },
       });
     },
 
     selectRange: (a, b) =>
-      set({ anchor: a, selection: { a: Math.min(a, b), b: Math.max(a, b) } }),
+      set({
+        anchor: a,
+        caret: b,
+        sceneSel: null,
+        selection: { a: Math.min(a, b), b: Math.max(a, b) },
+      }),
 
-    clearSelection: () => set({ selection: null, anchor: null }),
+    // keyboard caret: one word per press, exactly like a text editor
+    moveCaret: (delta, extend = false) => {
+      const st = get();
+      const total = project.words.length;
+      if (!total) return;
+      const base = st.selection ? (delta > 0 ? st.selection.b : st.selection.a) : st.caret;
+      const next = Math.max(0, Math.min(total - 1, base + delta));
+      st.select(next, extend);
+      const span = st.program.wordComp[project.words[next].id];
+      if (span) st.seek(span.start + 0.005);
+    },
+
+    clearSelection: () => set({ selection: null, anchor: null, sceneSel: null }),
+
+    selectScene: (id) => set({ sceneSel: id, selection: null, anchor: null }),
+
+    deleteSelectedScene: () => {
+      const id = get().sceneSel;
+      if (!id) return;
+      set({ sceneSel: null });
+      get().deleteScene(id);
+    },
 
     removeSelection: () => {
       const { selection } = get();
@@ -382,6 +420,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       commit((draft) => {
         for (const id of ids) draft.deleted[id] = true;
       });
+      if (get().sceneSel === sceneId) set({ sceneSel: null });
       get().showToast(`Deleted scene ${scene.label}`);
     },
 
@@ -434,7 +473,28 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     setEffects: (effects) => set((s) => ({ effects: { ...s.effects, ...effects } })),
 
-    toggleCropMode: (on) => set((s) => ({ cropMode: on ?? !s.cropMode })),
+    // crop is a two-step edit: frame it, then confirm with the check button
+    enterCrop: () => {
+      const st = get();
+      set({
+        cropMode: true,
+        showCropped: false,
+        panel: 'crop',
+        cropBefore: { rect: { ...st.crop }, aspect: st.aspect },
+      });
+    },
+    confirmCrop: () => {
+      set({ cropMode: false, showCropped: true, cropBefore: null, panel: 'crop' });
+      get().showToast('Crop applied — it is used in the preview and the export');
+    },
+    cancelCrop: () => {
+      const st = get();
+      if (st.cropBefore) {
+        set({ crop: st.cropBefore.rect, aspect: st.cropBefore.aspect });
+      }
+      set({ cropMode: false, showCropped: false, cropBefore: null });
+      get().showToast('Crop cancelled');
+    },
 
     setShowCropped: (on) => set({ showCropped: on }),
 
@@ -480,6 +540,9 @@ export const useEditor = create<EditorState>()((set, get) => {
         fillers: new Set(initialFillers),
         selection: null,
         anchor: null,
+        caret: 0,
+        sceneSel: null,
+        cropBefore: null,
         playhead: 0,
         playing: false,
         activeWord: null,

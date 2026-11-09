@@ -153,3 +153,18 @@ declared static `build` config. No server, database or auth.
   generated per paragraph, and `media/build_media.py` composes the MP4 (slide stills + narration +
   sub-titles burned as nothing) and emits `src/data/demo.json` with word-level timings, a 2 fps
   thumbnail sprite and the poster.
+
+## Revision: text-cursor editing, crop confirm, segment delete
+
+- **Selection model.** Words are a text surface: the pointer is an I-beam, a press sets the caret
+  and a drag (or Shift-click, or Shift+Arrow) extends the range from the anchor, so any number of
+  words can be selected and cut at once. Arrows walk the caret word by word and seek the preview,
+  Alt+Arrow nudges the playhead 5 s. Store `caret` tracks the insertion point.
+- **Crop-only preview toolbar.** Effects, animation, zoom and the transform panel are gone; the
+  toolbar offers Crop, the aspect presets and, while framing, `Apply crop` (check) + cancel.
+  `enterCrop()` snapshots the current rect, `confirmCrop()` locks the crop into the preview and the
+  export, `cancelCrop()` restores the snapshot. Enter applies, Esc cancels. The crop panel keeps the
+  numeric fields, output size and reset.
+- **Segment selection.** Clicking a filmstrip clip selects it (`sceneSel`), highlights it in violet
+  and reveals `Delete segment X` in the transport; Delete/Backspace removes the segment's words.
+  Selecting words clears the segment selection and vice versa.

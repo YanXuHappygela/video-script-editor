@@ -41,9 +41,15 @@ function useKeyboard() {
         return;
       }
       if (e.key === 'Backspace' || e.key === 'Delete') {
-        if (!s.selection) return;
-        e.preventDefault();
-        s.removeSelection();
+        if (s.selection) {
+          e.preventDefault();
+          s.removeSelection();
+          return;
+        }
+        if (s.sceneSel) {
+          e.preventDefault();
+          s.deleteSelectedScene();
+        }
         return;
       }
       if (e.key === ' ') {
@@ -56,14 +62,13 @@ function useKeyboard() {
         s.splitAtPlayhead();
         return;
       }
-      if (e.key === 'ArrowLeft') {
+      // arrows walk the text caret, exactly like editing a document;
+      // Alt+arrow nudges the playhead instead
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        s.seek(s.playhead - (e.shiftKey ? 5 : 1));
-        return;
-      }
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        s.seek(s.playhead + (e.shiftKey ? 5 : 1));
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        if (e.altKey) s.seek(s.playhead + dir * 5);
+        else s.moveCaret(dir, e.shiftKey);
         return;
       }
       if (e.key === 'Home') {
@@ -77,6 +82,11 @@ function useKeyboard() {
         return;
       }
       if (e.key === 'Escape') {
+        if (s.cropMode) {
+          e.preventDefault();
+          s.cancelCrop();
+          return;
+        }
         s.clearSelection();
         if (s.panel !== 'none') s.setPanel('none');
       }

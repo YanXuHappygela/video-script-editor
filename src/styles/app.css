@@ -690,7 +690,7 @@ input {
 .crop-box {
   position: absolute;
   border: 1.5px solid var(--violet);
-  box-shadow: 0 0 0 9999px rgba(6, 6, 8, 0.5);
+  box-shadow: 0 0 0 9999px rgba(6, 6, 8, 0.42);
   cursor: grab;
   z-index: 5;
 }
@@ -1862,4 +1862,74 @@ input[type="range"]::-webkit-slider-thumb {
   .doc-meta {
     font-size: 11.5px;
   }
+}
+
+/* ---- crop-only toolbar ---- */
+.word {
+  cursor: text;
+}
+
+.tool.confirm {
+  background: var(--violet);
+  border-color: var(--violet);
+  color: #fff;
+  font-weight: 600;
+}
+
+.tool.confirm:hover {
+  background: var(--violet-700);
+  border-color: var(--violet-700);
+  color: #fff;
+}
+
+.tool.static {
+  cursor: default;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+.tool.static:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+.tool.static.muted {
+  color: var(--ink-3);
+}
+
+.panel-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.panel-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.panel-actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+/* ---- selected segment ---- */
+.clip.selected {
+  border-color: var(--violet);
+  box-shadow:
+    inset -1px 0 0 rgba(0, 0, 0, 0.55),
+    0 0 0 1px var(--violet);
+}
+
+.chip-btn.danger {
+  color: #a7281f;
+  background: #fdf4f2;
+  border-color: rgba(167, 40, 31, 0.28);
+}
+
+.chip-btn.danger:hover {
+  background: #fbeae7;
+  border-color: rgba(167, 40, 31, 0.45);
 }

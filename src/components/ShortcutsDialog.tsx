@@ -3,16 +3,18 @@ import { useEditor } from '../state/store';
 
 const ROWS: [string, string][] = [
   ['Play / pause', 'Space'],
-  ['Delete selected words', '⌫ / Delete'],
-  ['Undo', '⌘Z'],
-  ['Redo', '⇧⌘Z'],
+  ['Cut selected words', '⌫ / Delete'],
+  ['Delete selected segment', 'Delete'],
+  ['Move the text caret', '← / →'],
+  ['Extend the selection', '⇧← / ⇧→'],
   ['Select all words', '⌘A'],
-  ['Split scene at playhead', 'S'],
-  ['Step back / forward', '← / →'],
-  ['Jump 5 seconds', '⇧← / ⇧→'],
+  ['Split segment at playhead', 'S'],
+  ['Nudge the playhead 5 s', '⌥← / ⌥→'],
   ['Go to start / end', 'Home / End'],
+  ['Apply a crop', 'Enter'],
+  ['Cancel a crop', 'Esc'],
+  ['Undo / redo', '⌘Z / ⇧⌘Z'],
   ['Export video', '⌘E'],
-  ['Dismiss selection or panels', 'Esc'],
 ];
 
 export function ShortcutsDialog() {

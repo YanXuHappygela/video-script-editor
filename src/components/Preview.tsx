@@ -1,20 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Aperture,
-  ChevronDown,
-  Crop,
-  Expand,
-  Frame,
-  Sparkles,
-  SlidersHorizontal,
-  Wand2,
-  X,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Aperture, Check, ChevronDown, Crop, X } from 'lucide-react';
 import { project, useEditor } from '../state/store';
 import { segmentAt } from '../lib/timeline';
-import type { AspectKey, Effects, Rect } from '../lib/types';
-import { ASPECT_RATIOS, DEFAULT_EFFECTS } from '../lib/types';
-import { Popover, Switch, useSize } from './ui';
+import type { AspectKey, Rect } from '../lib/types';
+import { ASPECT_RATIOS } from '../lib/types';
+import { Popover, useSize } from './ui';
 import { outputSize } from '../lib/exporter';
 
 const ASPECT_OPTIONS: { key: AspectKey; label: string; w: number; h: number }[] = [
@@ -28,28 +18,6 @@ const ASPECT_OPTIONS: { key: AspectKey; label: string; w: number; h: number }[] 
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-function Panel({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <aside className="side-panel">
-      <div className="side-panel-head">
-        <span className="side-panel-title">{title}</span>
-        <button className="icon-btn" onClick={onClose} aria-label={`Close ${title}`}>
-          <X size={14} strokeWidth={2} />
-        </button>
-      </div>
-      <div className="side-panel-body">{children}</div>
-    </aside>
-  );
-}
-
 export function Preview() {
   const program = useEditor((s) => s.program);
   const playing = useEditor((s) => s.playing);
@@ -58,17 +26,16 @@ export function Preview() {
   const seekToken = useEditor((s) => s.seekToken);
   const crop = useEditor((s) => s.crop);
   const aspect = useEditor((s) => s.aspect);
-  const effects = useEditor((s) => s.effects);
   const cropMode = useEditor((s) => s.cropMode);
   const showCropped = useEditor((s) => s.showCropped);
   const panel = useEditor((s) => s.panel);
 
   const setCrop = useEditor((s) => s.setCrop);
   const setAspect = useEditor((s) => s.setAspect);
-  const setShowCropped = useEditor((s) => s.setShowCropped);
-  const toggleCropMode = useEditor((s) => s.toggleCropMode);
+  const enterCrop = useEditor((s) => s.enterCrop);
+  const confirmCrop = useEditor((s) => s.confirmCrop);
+  const cancelCrop = useEditor((s) => s.cancelCrop);
   const setPanel = useEditor((s) => s.setPanel);
-  const setEffects = useEditor((s) => s.setEffects);
   const resetCrop = useEditor((s) => s.resetCrop);
   const pause = useEditor((s) => s.pause);
   const showToast = useEditor((s) => s.showToast);
@@ -78,7 +45,7 @@ export function Preview() {
   const size = useSize(wrapRef);
   const seeking = useRef(false);
   const [dragging, setDragging] = useState(false);
-  const [menu, setMenu] = useState<'aspect' | 'zoom' | null>(null);
+  const [menu, setMenu] = useState(false);
 
   const media = project.media;
   const mediaAspect = media.width / media.height;
@@ -112,7 +79,11 @@ export function Preview() {
     const st = useEditor.getState();
     const seg = segmentAt(st.program, st.playhead);
     if (!seg) return;
-    const target = clamp(seg.start + (st.playhead - seg.compStart), seg.start, Math.max(seg.start, seg.end - 0.008));
+    const target = clamp(
+      seg.start + (st.playhead - seg.compStart),
+      seg.start,
+      Math.max(seg.start, seg.end - 0.008),
+    );
     if (Math.abs(v.currentTime - target) > 0.04) {
       seeking.current = true;
       v.currentTime = target;
@@ -129,6 +100,25 @@ export function Preview() {
       v.pause();
     }
   }, [playing]);
+
+  // Enter confirms the crop, Escape drops it
+  useEffect(() => {
+    if (!cropMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmCrop();
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelCrop();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cropMode, confirmCrop, cancelCrop]);
 
   // playback clock: video time drives composition time, cuts are skipped on the fly
   useEffect(() => {
@@ -180,16 +170,6 @@ export function Preview() {
   const stageLeft = pad + (availW - stageW) / 2;
   const stageTop = pad + (availH - stageH) / 2;
 
-  const filter = useMemo(
-    () =>
-      `brightness(${(1 + effects.brightness / 100).toFixed(3)}) contrast(${(
-        1 + effects.contrast / 100
-      ).toFixed(3)}) saturate(${(1 + effects.saturation / 100).toFixed(3)}) grayscale(${(
-        effects.grayscale / 100
-      ).toFixed(3)})`,
-    [effects],
-  );
-
   const startDrag = (e: React.PointerEvent, mode: string) => {
     e.preventDefault();
     e.stopPropagation();
@@ -239,9 +219,11 @@ export function Preview() {
       setDragging(false);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   const cropStyle: React.CSSProperties = {
@@ -252,8 +234,7 @@ export function Preview() {
   };
 
   const out = outputSize(crop, media, null);
-  const outW = out.width;
-  const outH = out.height;
+  const aspectLabel = aspect === 'source' ? 'Original' : aspect;
 
   return (
     <section className="pane pane-preview">
@@ -275,9 +256,8 @@ export function Preview() {
               poster={media.poster}
               preload="auto"
               playsInline
-              style={{
-                filter,
-                ...(showCropped && !cropMode
+              style={
+                showCropped && !cropMode
                   ? {
                       width: `${100 / crop.w}%`,
                       height: `${100 / crop.h}%`,
@@ -285,8 +265,8 @@ export function Preview() {
                       top: `${(-crop.y / crop.h) * 100}%`,
                       objectFit: 'fill' as const,
                     }
-                  : {}),
-              }}
+                  : undefined
+              }
             />
           </div>
 
@@ -309,53 +289,25 @@ export function Preview() {
 
           <div className="preview-toolbar">
             <button
-              className={`tool ${panel === 'transform' ? 'on' : ''}`}
-              onClick={() => setPanel('transform')}
-            >
-              <SlidersHorizontal size={13} strokeWidth={2} />
-              Transform
-            </button>
-            <button
-              className={`tool icon-only ${cropMode ? 'on' : ''}`}
-              title="Crop frame"
-              onClick={() => toggleCropMode()}
+              className={`tool ${cropMode ? 'on' : ''}`}
+              onClick={() => (cropMode ? setPanel('crop') : enterCrop())}
             >
               <Crop size={14} strokeWidth={1.9} />
+              Crop
             </button>
-            <span className="tool-divider" />
-            <div className="popover-wrap">
-              <button className="tool" onClick={() => setMenu(menu === 'zoom' ? null : 'zoom')}>
-                Fit
-                <ChevronDown size={12} strokeWidth={2} />
-              </button>
-              <Popover open={menu === 'zoom'} onClose={() => setMenu(null)} width={190}>
-                <div className="menu-label">Preview</div>
-                {['Fit', '50%', '100%', '200%'].map((z) => (
-                  <button
-                    key={z}
-                    className="menu-item"
-                    onClick={() => {
-                      setMenu(null);
-                      if (z !== 'Fit') showToast(`Preview zoom ${z} is fixed to fit in this build`);
-                    }}
-                  >
-                    {z} {z === 'Fit' ? <span className="kbd">auto</span> : null}
-                  </button>
-                ))}
-              </Popover>
-            </div>
             <div className="popover-wrap">
               <button
-                className={`tool ${cropMode ? 'on' : ''}`}
+                className="tool"
                 onClick={() => {
-                  toggleCropMode(true);
-                  setMenu(menu === 'aspect' ? null : 'aspect');
+                  if (!cropMode) enterCrop();
+                  setMenu(!menu);
                 }}
               >
                 <Aperture size={13} strokeWidth={2} />
-                {aspect === 'source' ? 'Original' : aspect}
+                {aspectLabel}
+                <ChevronDown size={12} strokeWidth={2} />
               </button>
-              <Popover open={menu === 'aspect'} onClose={() => setMenu(null)} width={210}>
+              <Popover open={menu} onClose={() => setMenu(false)} width={210}>
                 <div className="menu-label">Aspect ratio</div>
                 {ASPECT_OPTIONS.map((o) => (
                   <button
@@ -363,7 +315,7 @@ export function Preview() {
                     className="menu-item"
                     onClick={() => {
                       setAspect(o.key);
-                      setMenu(null);
+                      setMenu(false);
                     }}
                   >
                     <span
@@ -376,160 +328,146 @@ export function Preview() {
                 ))}
               </Popover>
             </div>
-            <span className="tool-divider" />
-            <button
-              className={`tool ${panel === 'effects' ? 'on' : ''}`}
-              onClick={() => setPanel('effects')}
-            >
-              <Wand2 size={13} strokeWidth={2} />
-              Effects
-            </button>
-            <button
-              className="tool"
-              onClick={() => showToast('Scene animations are not part of this build')}
-            >
-              <Sparkles size={13} strokeWidth={2} />
-              Animation
-            </button>
-            <span className="tool-divider" />
-            <button
-              className="tool icon-only"
-              title="Show cropped output"
-              onClick={() => setShowCropped(!showCropped)}
-            >
-              <Frame size={13} strokeWidth={2} />
-            </button>
-            <button
-              className="tool icon-only"
-              title="Fullscreen preview"
-              onClick={() => wrapRef.current?.requestFullscreen?.().catch(() => undefined)}
-            >
-              <Expand size={13} strokeWidth={2} />
-            </button>
+
+            {cropMode ? (
+              <>
+                <span className="tool-divider" />
+                <button className="tool confirm" onClick={confirmCrop} title="Apply crop (Enter)">
+                  <Check size={14} strokeWidth={2.4} />
+                  Apply crop
+                </button>
+                <button className="tool icon-only" onClick={cancelCrop} title="Cancel crop (Esc)">
+                  <X size={14} strokeWidth={2} />
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="tool-divider" />
+                <span className={`tool static ${showCropped ? '' : 'muted'}`}>
+                  {showCropped ? `Cropped ${out.width}×${out.height}` : 'Full frame'}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="stage-badge">
-            {outW}×{outH}
+            {out.width}×{out.height}
             <span style={{ opacity: 0.5 }}>·</span>
-            {program.duration < 0.05 ? 'empty programme' : `${(program.duration).toFixed(1)}s`}
+            {program.duration < 0.05 ? 'empty programme' : `${program.duration.toFixed(1)}s`}
           </div>
         </div>
 
-        {panel === 'transform' ? (
-          <Panel title="Transform" onClose={() => setPanel('none')}>
-            <div>
-              <div className="field-label" style={{ marginBottom: 7 }}>
-                Crop
-              </div>
-              <div className="aspect-grid">
-                {ASPECT_OPTIONS.map((o) => (
-                  <button
-                    key={o.key}
-                    className={`aspect-btn ${aspect === o.key ? 'on' : ''}`}
-                    onClick={() => setAspect(o.key)}
-                  >
-                    <span
-                      className="aspect-shape"
-                      style={{ width: o.w, height: o.h }}
-                    />
-                    {o.label}
-                  </button>
-                ))}
-              </div>
+        {panel === 'crop' ? (
+          <aside className="side-panel">
+            <div className="side-panel-head">
+              <span className="side-panel-title">Crop</span>
+              <button className="icon-btn" onClick={() => setPanel('none')} aria-label="Close crop">
+                <X size={14} strokeWidth={2} />
+              </button>
             </div>
+            <div className="side-panel-body">
+              {cropMode ? (
+                <p className="panel-hint">
+                  Drag the violet frame or its eight handles, then press the check to apply the
+                  crop. Enter applies it, Esc drops it.
+                </p>
+              ) : (
+                <p className="panel-hint">
+                  {showCropped
+                    ? 'This crop is applied to the preview and to the exported file.'
+                    : 'The full frame is shown. Start a crop to frame a section.'}
+                </p>
+              )}
 
-            <div>
-              <div className="field-label" style={{ marginBottom: 7 }}>
-                Frame (% of source)
-              </div>
-              <div className="field-row">
-                {(
-                  [
-                    ['X', 'x'],
-                    ['Y', 'y'],
-                    ['W', 'w'],
-                    ['H', 'h'],
-                  ] as const
-                ).map(([label, key]) => (
-                  <label className="num-field" key={key}>
-                    <span style={{ width: 10 }}>{label}</span>
-                    <input
-                      type="number"
-                      value={Math.round(crop[key] * 100)}
-                      min={0}
-                      max={100}
-                      onChange={(e) =>
-                        setCrop({ ...crop, [key]: clamp(Number(e.target.value) / 100, 0, 1) })
-                      }
-                    />
-                    <span>%</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <Switch
-              on={showCropped}
-              onChange={(v) => {
-                setShowCropped(v);
-                if (v) toggleCropMode(false);
-              }}
-              label="Show cropped output"
-            />
-            <Switch on={cropMode} onChange={() => toggleCropMode()} label="Adjust crop frame" />
-
-            <div className="ghost-btn" style={{ pointerEvents: 'none', justifyContent: 'space-between', padding: '0 10px' }}>
-              <span style={{ color: 'var(--ink-3)' }}>Output</span>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {outW} × {outH}
-              </span>
-            </div>
-
-            <button className="ghost-btn" onClick={resetCrop}>
-              Reset crop &amp; effects
-            </button>
-            <p style={{ fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-3)', margin: 0 }}>
-              Drag the violet frame or its handles. The crop is recorded in the exported file.
-            </p>
-          </Panel>
-        ) : null}
-
-        {panel === 'effects' ? (
-          <Panel title="Effects" onClose={() => setPanel('none')}>
-            {(
-              [
-                ['Brightness', 'brightness', -50, 50],
-                ['Contrast', 'contrast', -50, 80],
-                ['Saturation', 'saturation', -100, 100],
-                ['Grayscale', 'grayscale', 0, 100],
-              ] as const
-            ).map(([label, key, min, max]) => (
-              <div className="slider-row" key={key}>
-                <div className="slider-head">
-                  <span>{label}</span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--ink-3)' }}>
-                    {effects[key]}
-                  </span>
+              <div>
+                <div className="field-label" style={{ marginBottom: 7 }}>
+                  Aspect ratio
                 </div>
-                <input
-                  type="range"
-                  min={min}
-                  max={max}
-                  value={effects[key]}
-                  onChange={(e) => setEffects({ [key]: Number(e.target.value) } as Partial<Effects>)}
-                />
+                <div className="aspect-grid">
+                  {ASPECT_OPTIONS.map((o) => (
+                    <button
+                      key={o.key}
+                      className={`aspect-btn ${aspect === o.key ? 'on' : ''}`}
+                      onClick={() => {
+                        if (!cropMode) enterCrop();
+                        setAspect(o.key);
+                      }}
+                    >
+                      <span className="aspect-shape" style={{ width: o.w, height: o.h }} />
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ))}
-            <button
-              className="ghost-btn"
-              onClick={() => setEffects({ ...DEFAULT_EFFECTS })}
-            >
-              Reset effects
-            </button>
-            <p style={{ fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-3)', margin: 0 }}>
-              Colour is baked into the export with ffmpeg's equaliser, so what you see is what you get.
-            </p>
-          </Panel>
+
+              <div>
+                <div className="field-label" style={{ marginBottom: 7 }}>
+                  Frame (% of source)
+                </div>
+                <div className="field-row">
+                  {(
+                    [
+                      ['X', 'x'],
+                      ['Y', 'y'],
+                      ['W', 'w'],
+                      ['H', 'h'],
+                    ] as const
+                  ).map(([label, key]) => (
+                    <label className="num-field" key={key}>
+                      <span style={{ width: 10 }}>{label}</span>
+                      <input
+                        type="number"
+                        value={Math.round(crop[key] * 100)}
+                        min={0}
+                        max={100}
+                        onChange={(e) =>
+                          setCrop({ ...crop, [key]: clamp(Number(e.target.value) / 100, 0, 1) })
+                        }
+                      />
+                      <span>%</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                className="ghost-btn"
+                style={{ pointerEvents: 'none', justifyContent: 'space-between', padding: '0 10px' }}
+              >
+                <span style={{ color: 'var(--ink-3)' }}>Output</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {out.width} × {out.height}
+                </span>
+              </div>
+
+              {cropMode ? (
+                <div className="panel-actions">
+                  <button className="btn secondary" onClick={cancelCrop}>
+                    Cancel
+                  </button>
+                  <button className="btn primary" onClick={confirmCrop}>
+                    <Check size={14} strokeWidth={2.4} />
+                    Apply crop
+                  </button>
+                </div>
+              ) : (
+                <button className="ghost-btn" onClick={enterCrop}>
+                  <Crop size={13} strokeWidth={1.9} />
+                  {showCropped ? 'Edit crop' : 'Start crop'}
+                </button>
+              )}
+
+              <button
+                className="ghost-btn"
+                onClick={() => {
+                  resetCrop();
+                  showToast('Crop reset to the full frame');
+                }}
+              >
+                Reset crop
+              </button>
+            </div>
+          </aside>
         ) : null}
       </div>
     </section>
