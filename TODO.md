@@ -1,5 +1,15 @@
 # Vellum — delivery outcomes
 
+Status: delivered. Evidence from the automated checks in `scripts/`:
+
+- transcript edits: 9-word drag delete → runtime 0:59.5 → 0:56.4 with "9 words cut"; undo restores 189 words.
+- playback: source time advanced 7.0 s while composition advanced 7.0 s before a cut, then jumped 8.83 s → 19.17 s
+  across a 26-word deletion (cut skipped).
+- crop: 9:16 preset → badge and encoder both 406 × 720.
+- export MP4 (ffmpeg.wasm): 61.7 s programme → downloaded 61.73 s file, 1852 frames, H.264 + AAC, 3.5 MB.
+- export cancel: cancelled WebM run leaves the dialog idle with no file and no partial download.
+- build: `tsc --noEmit` clean, `vite build` → 229 kB JS + 23.6 kB CSS; production preview export verified at 480p.
+
 ## 1. Workspace shell matches the reference UI
 - Top bar with brand mark, project menu, "View" dropdown, undo/redo, lock + "Personal / recording"
   breadcrumb with rename/export menu, collaborator avatars, comment icon and a dark "Export" pill.
