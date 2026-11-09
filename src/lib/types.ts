@@ -29,6 +29,8 @@ export type MediaMeta = {
   sprite: string;
   spriteCols: number;
   spriteFrames: number;
+  spriteFps?: number;
+  duration?: number;
   spriteColWidth: number;
   spriteRowHeight: number;
   width: number;

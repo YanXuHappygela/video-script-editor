@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Aperture, Check, ChevronDown, Crop, X } from 'lucide-react';
-import { project, useEditor } from '../state/store';
+import { useEditor } from '../state/store';
 import { segmentAt } from '../lib/timeline';
 import type { AspectKey, Rect } from '../lib/types';
 import { ASPECT_RATIOS } from '../lib/types';
@@ -19,6 +19,7 @@ const ASPECT_OPTIONS: { key: AspectKey; label: string; w: number; h: number }[] 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export function Preview() {
+  const doc = useEditor((s) => s.doc);
   const program = useEditor((s) => s.program);
   const playing = useEditor((s) => s.playing);
   const rate = useEditor((s) => s.rate);
@@ -47,7 +48,7 @@ export function Preview() {
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState(false);
 
-  const media = project.media;
+  const media = doc.media;
   const mediaAspect = media.width / media.height;
 
   useEffect(() => {

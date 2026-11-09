@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Command,
   Download,
+  Upload,
   Home,
   Lock,
   Sparkles,
@@ -33,6 +34,7 @@ export function TopBar() {
   const resetCrop = useEditor((s) => s.resetCrop);
   const reset = useEditor((s) => s.reset);
   const openExport = useEditor((s) => s.openExport);
+  const openUpload = useEditor((s) => s.openUpload);
   const duration = useEditor((s) => s.program.duration);
 
   const [menu, setMenu] = useState<'main' | 'view' | 'title' | null>(null);
@@ -155,6 +157,10 @@ export function TopBar() {
         </div>
         <button className="icon-btn" title="Comments" onClick={() => showToast('Comments are not part of this build')}>
           <MessageCircle size={16} strokeWidth={1.8} />
+        </button>
+        <button className="btn-upload" onClick={openUpload} title="Import an MP4 to edit">
+          <Upload size={14} strokeWidth={2.1} />
+          Upload
         </button>
         <button className="btn-export" onClick={openExport}>
           <Download size={14} strokeWidth={2} />

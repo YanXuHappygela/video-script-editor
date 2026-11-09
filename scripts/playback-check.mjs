@@ -39,7 +39,7 @@ const t0 = await page.evaluate(() => {
   const v = document.querySelector('video');
   return { src: v.currentTime, comp: document.querySelector('.readout .now').textContent };
 });
-await new Promise((r) => setTimeout(r, 7000));
+await new Promise((r) => setTimeout(r, 12000));
 const t1 = await page.evaluate(() => {
   const v = document.querySelector('video');
   return { src: v.currentTime, comp: document.querySelector('.readout .now').textContent };

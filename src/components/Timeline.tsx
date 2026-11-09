@@ -18,12 +18,13 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { project, useEditor } from '../state/store';
+import { useEditor } from '../state/store';
 import { compToSource, formatPrecise, formatTime } from '../lib/timeline';
 import { spriteStyle } from '../lib/thumbs';
 import { MenuItem, Popover } from './ui';
 
 export function Timeline() {
+  const doc = useEditor((s) => s.doc);
   const program = useEditor((s) => s.program);
   const zoom = useEditor((s) => s.zoom);
   const playhead = useEditor((s) => s.playhead);
@@ -97,7 +98,7 @@ export function Timeline() {
     program.scenes.find((s) => playhead >= s.compStart && playhead < s.compEnd)?.id ??
     program.scenes[program.scenes.length - 1]?.id;
 
-  const wordById = new Map(project.words.map((w) => [w.id, w]));
+  const wordById = new Map(doc.words.map((w) => [w.id, w]));
 
   return (
     <footer className="dock" style={compact ? { height: 46 } : undefined}>
@@ -308,7 +309,7 @@ export function Timeline() {
                               <span
                                 key={k}
                                 className="thumb"
-                                style={spriteStyle(project.media, src, w / cells, 61)}
+                                style={spriteStyle(doc.media, src, w / cells, 61)}
                               />
                             );
                           })}

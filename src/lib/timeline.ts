@@ -5,7 +5,7 @@ import type { ProjectDoc, Word } from './types';
  * uninterrupted segment (natural breaths are preserved). Any deleted word
  * always breaks the segment, so only real edits become cuts.
  */
-export const JOIN_GAP = 0.6;
+export const JOIN_GAP = 2.5;
 
 export type Segment = {
   index: number;

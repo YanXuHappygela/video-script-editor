@@ -83,3 +83,13 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
   toast confirmed); Esc during a second crop restored the applied frame.
 - segments: clicking clip B selected it and showed `Delete segment B`; Delete removed its 51 words
   (1:03.0 → 0:48.9) and the emptied clip left the strip.
+
+## Revision round 3
+
+- upload demo.mp4 through the dialog: 188 words, 12 paragraphs, 6 scenes, transcript matches the
+  spoken script ("I was going to do this presentation about the GPU workflow…"), last word at 66.8 s
+  so the whole recording is covered; blob source readable for export (7.2 MB).
+- first import downloads the 45 MB model (~10 s on the test machine), a 69 s recording transcribes
+  in about 45 s.
+- deleting 26 words produced segments [[0.72,3.10],[14.10,67.24]] and playback jumped source
+  2.66 s → 14.57 s while the programme advanced 1.92 s → 2.84 s, so cuts are still skipped.

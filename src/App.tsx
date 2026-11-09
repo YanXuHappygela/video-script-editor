@@ -5,8 +5,9 @@ import { Preview } from './components/Preview';
 import { SceneRail } from './components/SceneRail';
 import { Timeline } from './components/Timeline';
 import { ExportDialog } from './components/ExportDialog';
+import { UploadDialog } from './components/UploadDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
-import { project, useEditor } from './state/store';
+import { useEditor } from './state/store';
 
 function useKeyboard() {
   useEffect(() => {
@@ -32,7 +33,7 @@ function useKeyboard() {
       }
       if (mod && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        s.selectRange(0, project.words.length - 1);
+        s.selectRange(0, s.doc.words.length - 1);
         return;
       }
       if (mod && e.key.toLowerCase() === 'e') {
@@ -111,6 +112,7 @@ export default function App() {
       </main>
       <Timeline />
       <ExportDialog />
+      <UploadDialog />
       {panel === 'shortcuts' ? <ShortcutsDialog /> : null}
       {toast ? <div className="toast">{toast}</div> : null}
     </div>

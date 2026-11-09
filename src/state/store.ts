@@ -26,7 +26,7 @@ type DemoJson = {
 
 const demo = demoJson as unknown as DemoJson;
 
-export const project: ProjectDoc = {
+export const demoProject: ProjectDoc = {
   title: demo.project.title,
   media: demo.project.media,
   speakers: demo.speakers,
@@ -58,6 +58,8 @@ type EditorState = {
   program: Program;
   fillers: Set<string>;
 
+  doc: ProjectDoc;
+  uploadOpen: boolean;
   selection: Selection | null;
   anchor: number | null;
   caret: number;
@@ -118,6 +120,9 @@ type EditorState = {
   setShowRemoved: (on: boolean) => void;
   setZoom: (z: number) => void;
   setPanel: (p: PanelKind) => void;
+  loadDoc: (doc: ProjectDoc) => void;
+  openUpload: () => void;
+  closeUpload: () => void;
   openExport: () => void;
   closeExport: () => void;
   showToast: (msg: string) => void;
@@ -128,8 +133,8 @@ type EditorState = {
 
 const defaultCrop = (): Rect => ({ x: 0, y: 0, w: 1, h: 1 });
 
-const initialFillers = findFillers(project.words);
-const initialProgram = buildProgram(project, {}, []);
+const initialFillers = findFillers(demoProject.words);
+const initialProgram = buildProgram(demoProject, {}, []);
 
 function snapshot(s: EditorState): Snapshot {
   return {
@@ -160,10 +165,10 @@ export const useEditor = create<EditorState>()((set, get) => {
     const before = snapshot(state);
     const draft = snapshot(state);
     mutate(draft);
-    const nextProgram = buildProgram(project, draft.deleted, draft.splits);
+    const nextProgram = buildProgram(state.doc, draft.deleted, draft.splits);
     const playhead = adaptPlayhead(state.program, nextProgram, state.playhead);
     const fillers = new Set(
-      findFillers(project.words.map((w) => ({ ...w, text: draft.texts[w.id] ?? w.text }))),
+      findFillers(get().doc.words.map((w) => ({ ...w, text: draft.texts[w.id] ?? w.text }))),
     );
     set({
       ...draft,
@@ -178,7 +183,9 @@ export const useEditor = create<EditorState>()((set, get) => {
   };
 
   return {
-    title: project.title,
+    doc: demoProject,
+    uploadOpen: false,
+    title: demoProject.title,
     deleted: {},
     texts: {},
     splits: [],
@@ -235,12 +242,12 @@ export const useEditor = create<EditorState>()((set, get) => {
     // keyboard caret: one word per press, exactly like a text editor
     moveCaret: (delta, extend = false) => {
       const st = get();
-      const total = project.words.length;
+      const total = get().doc.words.length;
       if (!total) return;
       const base = st.selection ? (delta > 0 ? st.selection.b : st.selection.a) : st.caret;
       const next = Math.max(0, Math.min(total - 1, base + delta));
       st.select(next, extend);
-      const span = st.program.wordComp[project.words[next].id];
+      const span = st.program.wordComp[get().doc.words[next].id];
       if (span) st.seek(span.start + 0.005);
     },
 
@@ -258,7 +265,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     removeSelection: () => {
       const { selection } = get();
       if (!selection) return;
-      const ids = project.words
+      const ids = get().doc.words
         .slice(selection.a, selection.b + 1)
         .map((w) => w.id)
         .filter((id) => !get().deleted[id]);
@@ -272,7 +279,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     restoreSelection: () => {
       const { selection } = get();
       if (!selection) return;
-      const ids = project.words.slice(selection.a, selection.b + 1).map((w) => w.id);
+      const ids = get().doc.words.slice(selection.a, selection.b + 1).map((w) => w.id);
       commit((draft) => {
         for (const id of ids) delete draft.deleted[id];
       });
@@ -289,7 +296,7 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     removeFillers: () => {
       const st = get();
-      const removable = project.words.filter((w) => st.fillers.has(w.id) && !st.deleted[w.id]);
+      const removable = get().doc.words.filter((w) => st.fillers.has(w.id) && !st.deleted[w.id]);
       if (!removable.length) {
         st.showToast('No filler words left');
         return;
@@ -312,7 +319,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       const st = get();
       const prev = st.past[st.past.length - 1];
       if (!prev) return;
-      const nextProgram = buildProgram(project, prev.deleted, prev.splits);
+      const nextProgram = buildProgram(st.doc, prev.deleted, prev.splits);
       set({
         ...prev,
         program: nextProgram,
@@ -330,7 +337,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       const st = get();
       const next = st.future[0];
       if (!next) return;
-      const nextProgram = buildProgram(project, next.deleted, next.splits);
+      const nextProgram = buildProgram(st.doc, next.deleted, next.splits);
       const playhead = adaptPlayhead(st.program, nextProgram, st.playhead);
       set({
         ...next,
@@ -427,7 +434,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     deleteSelectionScene: () => {
       const st = get();
       if (!st.selection) return;
-      const word = project.words[st.selection.a];
+      const word = get().doc.words[st.selection.a];
       const sceneId = st.program.sceneOf[word.id];
       if (sceneId) st.deleteScene(sceneId);
     },
@@ -448,7 +455,7 @@ export const useEditor = create<EditorState>()((set, get) => {
         return;
       }
       // largest centred rect with the requested display ratio
-      const source = project.media.width / project.media.height;
+      const source = get().doc.media.width / get().doc.media.height;
       let w = 1;
       let h = 1;
       if (ratio > source) {
@@ -504,6 +511,39 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     setPanel: (p) => set((s) => ({ panel: s.panel === p ? 'none' : p })),
 
+    loadDoc: (next) => {
+      const program = buildProgram(next, {}, []);
+      set({
+        doc: next,
+        title: next.title,
+        uploadOpen: false,
+        deleted: {},
+        texts: {},
+        splits: [],
+        crop: defaultCrop(),
+        aspect: 'source',
+        effects: { ...DEFAULT_EFFECTS },
+        program,
+        fillers: new Set(findFillers(next.words)),
+        selection: null,
+        anchor: null,
+        caret: 0,
+        sceneSel: null,
+        cropBefore: null,
+        playhead: 0,
+        playing: false,
+        activeWord: null,
+        past: [],
+        future: [],
+        seekToken: get().seekToken + 1,
+        showCropped: false,
+        cropMode: false,
+        panel: 'none',
+        zoom: 60,
+      });
+    },
+    openUpload: () => set({ uploadOpen: true, playing: false }),
+    closeUpload: () => set({ uploadOpen: false }),
     openExport: () => set({ exportOpen: true, playing: false }),
     closeExport: () => set({ exportOpen: false }),
 
@@ -527,9 +567,9 @@ export const useEditor = create<EditorState>()((set, get) => {
     },
 
     reset: () => {
-      const fresh = buildProgram(project, {}, []);
+      const fresh = buildProgram(get().doc, {}, []);
       set({
-        title: project.title,
+        title: get().doc.title,
         deleted: {},
         texts: {},
         splits: [],

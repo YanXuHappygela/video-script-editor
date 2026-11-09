@@ -1,6 +1,5 @@
 import type { MediaMeta } from './types';
 
-const SPRITE_FPS = 2;
 
 /**
  * CSS background values that show the sprite frame for a given source time.
@@ -14,10 +13,11 @@ export function spriteStyle(
   cellH: number,
 ) {
   const cols = media.spriteCols;
+  const fps = media.spriteFps ?? 2;
   const rows = Math.ceil(media.spriteFrames / cols);
   const frame = Math.min(
     media.spriteFrames - 1,
-    Math.max(0, Math.round(sourceTime * SPRITE_FPS)),
+    Math.max(0, Math.round(sourceTime * fps)),
   );
   const col = frame % cols;
   const row = Math.floor(frame / cols);

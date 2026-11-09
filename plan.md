@@ -168,3 +168,21 @@ declared static `build` config. No server, database or auth.
 - **Segment selection.** Clicking a filmstrip clip selects it (`sceneSel`), highlights it in violet
   and reveals `Delete segment X` in the transport; Delete/Backspace removes the segment's words.
   Selecting words clears the segment selection and vice versa.
+
+## Revision: MP4 import and on-device transcription
+
+- **Import.** The top bar's Upload button (or a drop on the dialog) takes an MP4/MOV/WebM up to
+  45 minutes. `src/lib/importVideo.ts` probes the file, renders a poster and a 2 fps filmstrip
+  sprite, decodes the audio to 16 kHz mono through `AudioContext`, transcribes it and returns a
+  complete `ProjectDoc`. The blob URL is the media source, so nothing leaves the browser.
+- **Transcription.** Whisper base.en (`Xenova/whisper-base.en`, q8, WASM via transformers.js) runs
+  in 30 s windows with 4 s overlap; word timestamps are offset per window and de-duplicated at the
+  seams. Windows are used because the pipeline's own long-form chunking dropped the tail of a 69 s
+  clip (words stopped at 56 s instead of 67 s).
+- **Timing.** The demo transcript was re-timed against the model's word timestamps by sequence
+  alignment, keeping its "uh"/"like" fillers, so the shipped recording is in sync too. The
+  transcription of the demo recording matches the real speech onset measured with `silencedetect`
+  within 0.3 s.
+- **Document swap.** The store now holds `doc`; `loadDoc()` rebuilds the programme, fillers and
+  history for the new recording. `JOIN_GAP` went from 0.6 s to 2.5 s so real pauses inside a
+  recording are preserved instead of being trimmed as if they were edits.

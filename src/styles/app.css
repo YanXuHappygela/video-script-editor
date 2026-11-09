@@ -1933,3 +1933,136 @@ input[type="range"]::-webkit-slider-thumb {
   background: #fbeae7;
   border-color: rgba(167, 40, 31, 0.45);
 }
+
+/* ---- import dialog ---- */
+.btn-upload {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 540;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.btn-upload:hover {
+  background: var(--panel-2);
+  border-color: #d8d3c9;
+}
+
+.file-input {
+  display: none;
+}
+
+.dropzone {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 18px;
+  border-radius: 12px;
+  border: 1.5px dashed #d9d3e8;
+  background: #fbfaff;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+  text-align: center;
+}
+
+.dropzone:hover,
+.dropzone.over {
+  border-color: var(--violet);
+  background: #f6f3ff;
+}
+
+.dropzone:disabled {
+  cursor: progress;
+}
+
+.dropzone-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--violet);
+}
+
+.dropzone-title {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+}
+
+.dropzone-sub {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-detail {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dialog-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.dialog-error {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #fdf4f2;
+  border: 1px solid rgba(167, 40, 31, 0.2);
+  color: #8d2a21;
+  font-size: 12px;
+}
+
+.foot-hint {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.foot-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.dialog .btn {
+  white-space: nowrap;
+  flex: none;
+}

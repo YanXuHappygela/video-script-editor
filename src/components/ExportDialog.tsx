@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, Film, Loader2, X } from 'lucide-react';
-import { project, useEditor } from '../state/store';
+import { useEditor } from '../state/store';
 import { runExport, outputSize } from '../lib/exporter';
 import type { ExportFormat } from '../lib/exporter';
 import { formatTime } from '../lib/timeline';
@@ -15,6 +15,7 @@ const slug = (s: string) =>
 type Status = 'idle' | 'running' | 'done' | 'error';
 
 export function ExportDialog() {
+  const doc = useEditor((s) => s.doc);
   const open = useEditor((s) => s.exportOpen);
   const close = useEditor((s) => s.closeExport);
   const program = useEditor((s) => s.program);
@@ -41,7 +42,7 @@ export function ExportDialog() {
   const runId = useRef(0);
   const [cancelling, setCancelling] = useState(false);
 
-  const size = useMemo(() => outputSize(crop, project.media, height), [crop, height]);
+  const size = useMemo(() => outputSize(crop, doc.media, height), [crop, height]);
   const cutCount = Object.keys(deleted).length;
 
   useEffect(() => {
@@ -106,7 +107,7 @@ export function ExportDialog() {
         program,
         crop,
         effects,
-        media: project.media,
+        media: doc.media,
         format,
         height,
         cancelled: cancelled.current,

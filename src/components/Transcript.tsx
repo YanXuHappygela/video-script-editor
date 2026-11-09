@@ -13,13 +13,14 @@ import {
   UserPlus,
   Video,
 } from 'lucide-react';
-import { project, useEditor } from '../state/store';
+import { useEditor } from '../state/store';
 import type { Word } from '../lib/types';
 import { formatTime } from '../lib/timeline';
 
 type CtxState = { x: number; y: number; index: number; sel: { a: number; b: number } } | null;
 
 export function Transcript() {
+  const doc = useEditor((s) => s.doc);
   const texts = useEditor((s) => s.texts);
   const deleted = useEditor((s) => s.deleted);
   const selection = useEditor((s) => s.selection);
@@ -54,16 +55,16 @@ export function Transcript() {
   const paragraphs = useMemo(() => {
     const groups: { id: string; speaker: string; words: Word[]; startIndex: number }[] = [];
     let current: (typeof groups)[number] | null = null;
-    project.words.forEach((w, i) => {
+    doc.words.forEach((w, i) => {
       if (!current || current.id !== w.para) {
-        const para = project.paragraphs.find((p) => p.id === w.para);
+        const para = doc.paragraphs.find((p) => p.id === w.para);
         current = { id: w.para, speaker: para?.speaker ?? 'speaker-1', words: [], startIndex: i };
         groups.push(current);
       }
       current.words.push(w);
     });
     return groups;
-  }, []);
+  }, [doc]);
 
   useEffect(() => {
     if (!dragging) return;
@@ -90,10 +91,10 @@ export function Transcript() {
   }, [ctx]);
 
   const deletedCount = Object.keys(deleted).length;
-  const keptCount = project.words.length - deletedCount;
-  const remainingFillers = project.words.filter((w) => fillers.has(w.id) && !deleted[w.id]).length;
+  const keptCount = doc.words.length - deletedCount;
+  const remainingFillers = doc.words.filter((w) => fillers.has(w.id) && !deleted[w.id]).length;
   const speakerName =
-    project.speakers.find((s) => s.id === project.paragraphs[0]?.speaker)?.name ?? 'Speaker 1';
+    doc.speakers.find((s) => s.id === doc.paragraphs[0]?.speaker)?.name ?? 'Speaker 1';
 
   const onWordDown = (e: React.PointerEvent, word: Word, index: number) => {
     if (e.button === 2) return;
@@ -130,12 +131,12 @@ export function Transcript() {
     setCtx({ x: e.clientX, y: e.clientY, index, sel: range });
   };
 
-  const ctxWord = ctx ? project.words[ctx.index] : null;
+  const ctxWord = ctx ? doc.words[ctx.index] : null;
   const ctxScene = ctxWord ? program.scenes.find((s) => s.id === program.sceneOf[ctxWord.id]) : null;
   const ctxSelection = ctx?.sel ?? null;
   const ctxCount = ctxSelection ? ctxSelection.b - ctxSelection.a + 1 : 1;
   const ctxRemoved = ctxSelection
-    ? project.words.slice(ctxSelection.a, ctxSelection.b + 1).every((w) => deleted[w.id])
+    ? doc.words.slice(ctxSelection.a, ctxSelection.b + 1).every((w) => deleted[w.id])
     : false;
 
   return (
@@ -247,7 +248,7 @@ export function Transcript() {
                 const index = para.startIndex + wIndex;
                 const removed = !!deleted[word.id];
                 if (removed && !showRemoved) return null;
-                const before = index > 0 ? project.words[index - 1] : null;
+                const before = index > 0 ? doc.words[index - 1] : null;
                 const sceneBreak =
                   before !== null &&
                   program.sceneOf[before.id] !== program.sceneOf[word.id] &&
