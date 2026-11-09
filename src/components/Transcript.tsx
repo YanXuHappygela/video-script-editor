@@ -187,9 +187,9 @@ export function Transcript() {
         />
 
         <div className="doc-meta">
-          <span>{keptCount} words</span>
+          <span>{keptCount} {keptCount === 1 ? 'word' : 'words'}</span>
           <span className="dot-sep" />
-          <span>{program.scenes.length} scenes</span>
+          <span>{program.scenes.length} {program.scenes.length === 1 ? 'scene' : 'scenes'}</span>
           <span className="dot-sep" />
           <span>{formatTime(program.duration, true)} runtime</span>
           {deletedCount > 0 ? (

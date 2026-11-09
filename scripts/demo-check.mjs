@@ -1,0 +1,10 @@
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: 'shell', args: ['--no-sandbox','--disable-gpu'], defaultViewport: { width: 1600, height: 950 } });
+const page = await browser.newPage();
+await page.goto('http://127.0.0.1:3000/', { waitUntil: 'networkidle2' });
+await page.waitForSelector('.word');
+console.log(await page.$eval('.doc-meta', (e) => e.textContent.trim()));
+console.log('rail:', await page.$$eval('.rail-item', (els) => els.map((e) => e.textContent.trim()).join(' ')));
+console.log('clips:', await page.$$eval('.clip', (els) => els.length));
+await page.screenshot({ path: '/home/ubuntu/vellum/.shots/demo-after-scene-change.png' });
+await browser.close();

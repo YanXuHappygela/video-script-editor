@@ -60,17 +60,19 @@ export function buildProgram(
   const splitSet = new Set(splits);
   const words = project.words;
 
-  // 1. scene boundaries (paragraph change, explicit split, or the first word)
+  // 1. scene boundaries: a new document scene, an explicit split, or the first word
+  const sceneOfPara = new Map(project.paragraphs.map((p) => [p.id, p.sceneId]));
   const sceneBounds: number[] = [];
-  let lastPara = '';
+  let lastGroup = '';
   for (let i = 0; i < words.length; i += 1) {
     const w = words[i];
+    const group = sceneOfPara.get(w.para) ?? w.para;
     if (i === 0) {
       sceneBounds.push(i);
-    } else if (w.para !== lastPara || splitSet.has(w.id)) {
+    } else if (group !== lastGroup || splitSet.has(w.id)) {
       sceneBounds.push(i);
     }
-    lastPara = w.para;
+    lastGroup = group;
   }
 
   const sceneOf: Record<string, string> = {};
