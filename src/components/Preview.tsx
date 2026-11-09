@@ -15,6 +15,7 @@ import { segmentAt } from '../lib/timeline';
 import type { AspectKey, Effects, Rect } from '../lib/types';
 import { ASPECT_RATIOS, DEFAULT_EFFECTS } from '../lib/types';
 import { Popover, Switch, useSize } from './ui';
+import { outputSize } from '../lib/exporter';
 
 const ASPECT_OPTIONS: { key: AspectKey; label: string; w: number; h: number }[] = [
   { key: 'source', label: 'Original', w: 26, h: 12 },
@@ -243,7 +244,6 @@ export function Preview() {
     window.addEventListener('pointerup', up);
   };
 
-  const zoomPct = 100;
   const cropStyle: React.CSSProperties = {
     left: stageLeft + crop.x * stageW,
     top: stageTop + crop.y * stageH,
@@ -251,8 +251,9 @@ export function Preview() {
     height: crop.h * stageH,
   };
 
-  const outW = Math.round(crop.w * media.width);
-  const outH = Math.round(crop.h * media.height);
+  const out = outputSize(crop, media, null);
+  const outW = out.width;
+  const outH = out.height;
 
   return (
     <section className="pane pane-preview">
@@ -324,7 +325,7 @@ export function Preview() {
             <span className="tool-divider" />
             <div className="popover-wrap">
               <button className="tool" onClick={() => setMenu(menu === 'zoom' ? null : 'zoom')}>
-                {zoomPct}%
+                Fit
                 <ChevronDown size={12} strokeWidth={2} />
               </button>
               <Popover open={menu === 'zoom'} onClose={() => setMenu(null)} width={190}>

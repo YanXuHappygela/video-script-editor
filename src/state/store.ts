@@ -39,9 +39,6 @@ export type Snapshot = {
   deleted: Record<string, boolean>;
   texts: Record<string, string>;
   splits: string[];
-  crop: Rect;
-  aspect: AspectKey;
-  effects: Effects;
   title: string;
 };
 
@@ -132,9 +129,6 @@ function snapshot(s: EditorState): Snapshot {
     deleted: { ...s.deleted },
     texts: { ...s.texts },
     splits: [...s.splits],
-    crop: { ...s.crop },
-    aspect: s.aspect,
-    effects: { ...s.effects },
     title: s.title,
   };
 }
@@ -161,9 +155,13 @@ export const useEditor = create<EditorState>()((set, get) => {
     mutate(draft);
     const nextProgram = buildProgram(project, draft.deleted, draft.splits);
     const playhead = adaptPlayhead(state.program, nextProgram, state.playhead);
+    const fillers = new Set(
+      findFillers(project.words.map((w) => ({ ...w, text: draft.texts[w.id] ?? w.text }))),
+    );
     set({
       ...draft,
       program: nextProgram,
+      fillers,
       past: [...state.past, before].slice(-80),
       future: [],
       playhead,
@@ -327,6 +325,10 @@ export const useEditor = create<EditorState>()((set, get) => {
       }),
 
     play: () => {
+      if (!get().program.segments.length) {
+        get().showToast('Nothing to play — every word is cut');
+        return;
+      }
       if (get().playhead >= get().program.duration - 0.02) {
         set({ playhead: 0, seekToken: get().seekToken + 1 });
       }
@@ -339,7 +341,10 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     splitAtPlayhead: () => {
       const st = get();
-      if (!st.program.segments.length) return;
+      if (!st.program.segments.length) {
+        st.showToast('Nothing to split — every word is cut');
+        return;
+      }
       const t = st.playhead;
       const keptWord = Object.entries(st.program.wordComp).find(
         ([, span]) => t > span.start + 0.05 && t < span.end - 0.05,
@@ -370,7 +375,10 @@ export const useEditor = create<EditorState>()((set, get) => {
       const scene = st.program.scenes.find((s) => s.id === sceneId);
       if (!scene) return;
       const ids = scene.words.filter((id) => !st.deleted[id]);
-      if (!ids.length) return;
+      if (!ids.length) {
+        st.showToast(`Scene ${scene.label} is already cut`);
+        return;
+      }
       commit((draft) => {
         for (const id of ids) draft.deleted[id] = true;
       });

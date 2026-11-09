@@ -108,16 +108,34 @@ async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
   );
 
   req.onLog(`video filter: ${vf || '(none)'}`);
-  await ffmpeg.exec(args);
-  if (req.cancelled.value) {
-    ffmpeg.terminate();
-    throw new Error('cancelled');
+
+  // Cancel has to interrupt a multi-minute wasm encode, and the worker (plus its
+  // 32 MB heap) must go away on every exit path.
+  let watchdog = 0;
+  try {
+    watchdog = window.setInterval(() => {
+      if (req.cancelled.value) ffmpeg.terminate();
+    }, 400);
+    try {
+      await ffmpeg.exec(args);
+    } catch (err) {
+      if (req.cancelled.value) throw new Error('cancelled');
+      throw err;
+    }
+    if (req.cancelled.value) throw new Error('cancelled');
+    const data = await ffmpeg.readFile('out.mp4');
+    const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+    if (bytes.byteLength < 1024) throw new Error('ffmpeg produced an empty file');
+    req.onProgress(1, 'done');
+    return new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'video/mp4' });
+  } finally {
+    window.clearInterval(watchdog);
+    try {
+      ffmpeg.terminate();
+    } catch {
+      /* already terminated by the watchdog */
+    }
   }
-  const data = await ffmpeg.readFile('out.mp4');
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-  if (bytes.byteLength < 1024) throw new Error('ffmpeg produced an empty file');
-  req.onProgress(1, 'done');
-  return new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'video/mp4' });
 }
 
 /* ------------------------------------------------------- MediaRecorder path */
@@ -197,38 +215,72 @@ async function exportWithRecorder(req: ExportRequest): Promise<Blob> {
     );
   };
 
-  recorder.start(250);
   const segments = req.program.segments;
-  for (let i = 0; i < segments.length; i += 1) {
-    if (req.cancelled.value) break;
-    const seg = segments[i];
-    req.onProgress((i / segments.length) * 0.98, `capturing segment ${i + 1}/${segments.length}`);
-    video.currentTime = seg.start;
-    await waitEvent(video, 'seeked');
+
+  const seekTo = async (t: number) => {
+    if (Math.abs(video.currentTime - t) < 0.01) return;
+    const seeked = waitEvent(video, 'seeked');
+    video.currentTime = t;
+    await seeked;
+  };
+
+  const release = async () => {
     try {
-      await video.play();
+      if (recorder.state !== 'inactive') recorder.stop();
     } catch {
-      /* autoplay can be refused for muted offscreen media */
+      /* already stopped */
     }
-    await new Promise<void>((resolve) => {
-      const loop = () => {
-        if (req.cancelled.value || video.currentTime >= seg.end - 0.02 || video.ended) {
-          video.pause();
-          resolve();
-          return;
-        }
-        draw();
-        requestAnimationFrame(loop);
-      };
-      loop();
-    });
+    try {
+      await audioCtx.close();
+    } catch {
+      /* already closed */
+    }
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  };
+
+  try {
+    // a suspended context yields a silent audio track, and starting the recorder
+    // before the first frame paints a black opening
+    await audioCtx.resume().catch(() => undefined);
+    await seekTo(segments[0]?.start ?? 0);
+    draw();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    recorder.start(250);
+
+    for (let i = 0; i < segments.length; i += 1) {
+      if (req.cancelled.value) break;
+      const seg = segments[i];
+      req.onProgress((i / segments.length) * 0.98, `capturing segment ${i + 1}/${segments.length}`);
+      await seekTo(seg.start);
+      try {
+        await video.play();
+      } catch {
+        /* autoplay can be refused for offscreen media */
+      }
+      await new Promise<void>((resolve) => {
+        const loop = () => {
+          if (req.cancelled.value || video.currentTime >= seg.end - 0.02 || video.ended) {
+            video.pause();
+            resolve();
+            return;
+          }
+          draw();
+          requestAnimationFrame(loop);
+        };
+        loop();
+      });
+    }
+    if (req.cancelled.value) throw new Error('cancelled');
+    video.pause();
+    recorder.stop();
+    await stopped;
+    req.onProgress(1, 'done');
+    return new Blob(chunks, { type: 'video/webm' });
+  } finally {
+    await release();
   }
-  video.pause();
-  recorder.stop();
-  await stopped;
-  await audioCtx.close();
-  req.onProgress(1, 'done');
-  return new Blob(chunks, { type: 'video/webm' });
 }
 
 /* ------------------------------------------------------------------ public */
@@ -243,6 +295,8 @@ export async function runExport(req: ExportRequest): Promise<ExportResult> {
     return { blob, extension: 'mp4', method: 'ffmpeg.wasm · H.264 / AAC' };
   } catch (err) {
     if (req.cancelled.value) throw err;
+    // keep the reason in the console so a fallback is never silent
+    console.warn('[vellum] ffmpeg export failed:', err);
     req.onLog(`ffmpeg failed: ${(err as Error).message}`);
     req.onLog('falling back to real-time capture (WebM)');
     req.onProgress(0, 'fallback capture');

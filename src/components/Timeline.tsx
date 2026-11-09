@@ -266,18 +266,15 @@ export function Timeline() {
                 <div className="track" onPointerDown={startScrub}>
                   {program.scenes.map((scene) => {
                     const w = (scene.compEnd - scene.compStart) * pps;
-                    if (w < 2) return null;
+                    if (w < 1.5) return null;
                     const cells = Math.max(1, Math.round(w / 66));
                     return (
                       <div
                         key={scene.id}
                         className={`clip ${scene.id === activeSceneId ? 'active' : ''}`}
-                        style={{ width: w }}
+                        style={{ left: scene.compStart * pps, width: w }}
                         title={`Scene ${scene.label} · ${(scene.compEnd - scene.compStart).toFixed(1)}s`}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          seek(scene.compStart + 0.01);
-                        }}
+                        onPointerDown={startScrub}
                       >
                         <div className="clip-strip">
                           {Array.from({ length: cells }).map((_, k) => {

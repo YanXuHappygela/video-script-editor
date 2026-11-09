@@ -17,7 +17,7 @@ import { project, useEditor } from '../state/store';
 import type { Word } from '../lib/types';
 import { formatTime } from '../lib/timeline';
 
-type CtxState = { x: number; y: number; index: number } | null;
+type CtxState = { x: number; y: number; index: number; sel: { a: number; b: number } } | null;
 
 export function Transcript() {
   const texts = useEditor((s) => s.texts);
@@ -30,6 +30,7 @@ export function Transcript() {
   const title = useEditor((s) => s.title);
 
   const select = useEditor((s) => s.select);
+  const selectRange = useEditor((s) => s.selectRange);
   const clearSelection = useEditor((s) => s.clearSelection);
   const removeSelection = useEditor((s) => s.removeSelection);
   const restoreSelection = useEditor((s) => s.restoreSelection);
@@ -68,7 +69,13 @@ export function Transcript() {
     if (!dragging) return;
     const up = () => setDragging(false);
     window.addEventListener('pointerup', up);
-    return () => window.removeEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
+    return () => {
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+    };
   }, [dragging]);
 
   useEffect(() => {
@@ -93,12 +100,13 @@ export function Transcript() {
     e.preventDefault();
     if (deleted[word.id]) {
       // removed words stay selectable; a double click puts them back
-      select(index);
+      select(index, e.shiftKey);
       setDragging(true);
       return;
     }
-    select(index);
+    select(index, e.shiftKey);
     setDragging(true);
+    if (e.shiftKey) return;
     const span = program.wordComp[word.id];
     if (span) seek(span.start + 0.005);
   };
@@ -118,12 +126,13 @@ export function Transcript() {
     if (!sel || index < sel.a || index > sel.b) {
       select(index);
     }
-    setCtx({ x: e.clientX, y: e.clientY, index });
+    const range = useEditor.getState().selection ?? { a: index, b: index };
+    setCtx({ x: e.clientX, y: e.clientY, index, sel: range });
   };
 
   const ctxWord = ctx ? project.words[ctx.index] : null;
   const ctxScene = ctxWord ? program.scenes.find((s) => s.id === program.sceneOf[ctxWord.id]) : null;
-  const ctxSelection = useEditor.getState().selection;
+  const ctxSelection = ctx?.sel ?? null;
   const ctxCount = ctxSelection ? ctxSelection.b - ctxSelection.a + 1 : 1;
   const ctxRemoved = ctxSelection
     ? project.words.slice(ctxSelection.a, ctxSelection.b + 1).every((w) => deleted[w.id])
@@ -331,6 +340,7 @@ export function Transcript() {
             <button
               className="menu-item"
               onClick={() => {
+                if (ctxSelection) selectRange(ctxSelection.a, ctxSelection.b);
                 restoreSelection();
                 setCtx(null);
               }}
@@ -341,6 +351,7 @@ export function Transcript() {
             <button
               className="menu-item"
               onClick={() => {
+                if (ctxSelection) selectRange(ctxSelection.a, ctxSelection.b);
                 removeSelection();
                 setCtx(null);
               }}

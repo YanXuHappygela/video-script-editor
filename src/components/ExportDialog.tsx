@@ -38,6 +38,8 @@ export function ExportDialog() {
   const [error, setError] = useState('');
   const cancelled = useRef({ value: false });
   const autoDownloaded = useRef(false);
+  const runId = useRef(0);
+  const [cancelling, setCancelling] = useState(false);
 
   const size = useMemo(() => outputSize(crop, project.media, height), [crop, height]);
   const cutCount = Object.keys(deleted).length;
@@ -51,7 +53,9 @@ export function ExportDialog() {
     setError('');
     setResult(null);
     autoDownloaded.current = false;
+    runId.current += 1;
     cancelled.current = { value: false };
+    setCancelling(false);
     setFilename(slug(title));
   }, [open, title]);
 
@@ -88,7 +92,10 @@ export function ExportDialog() {
       showToast('There is nothing left to export');
       return;
     }
+    const id = runId.current + 1;
+    runId.current = id;
     cancelled.current = { value: false };
+    setCancelling(false);
     setStatus('running');
     setRatio(0);
     setError('');
@@ -109,6 +116,7 @@ export function ExportDialog() {
         },
         onLog: (line) => setLog((l) => [...l.slice(-120), line]),
       });
+      if (id !== runId.current) return;
       const url = URL.createObjectURL(out.blob);
       setResult({ url, ext: out.extension, method: out.method, bytes: out.blob.size });
       setStatus('done');
@@ -118,9 +126,13 @@ export function ExportDialog() {
         download(url, out.extension, filename);
       }
     } catch (err) {
+      if (id !== runId.current) return;
       const msg = (err as Error).message || 'export failed';
-      if (msg === 'cancelled') {
+      setCancelling(false);
+      if (msg === 'cancelled' || cancelled.current.value) {
         setStatus('idle');
+        setMessage('cancelled');
+        setRatio(0);
       } else {
         setError(msg);
         setStatus('error');
@@ -130,8 +142,8 @@ export function ExportDialog() {
 
   const cancelRun = () => {
     cancelled.current.value = true;
-    setStatus('idle');
-    setMessage('cancelled');
+    setCancelling(true);
+    setMessage('cancelling…');
   };
 
   return (
@@ -327,8 +339,8 @@ export function ExportDialog() {
           </span>
           <span className="grow" />
           {status === 'running' ? (
-            <button className="btn secondary" onClick={cancelRun}>
-              Cancel
+            <button className="btn secondary" onClick={cancelRun} disabled={cancelling}>
+              {cancelling ? 'Cancelling…' : 'Cancel'}
             </button>
           ) : (
             <button className="btn secondary" onClick={close}>
@@ -343,7 +355,7 @@ export function ExportDialog() {
               <Download size={14} /> Download
             </button>
           ) : (
-            <button className="btn primary" onClick={start} disabled={status === 'running'}>
+            <button className="btn primary" onClick={start} disabled={status === 'running' || cancelling}>
               {status === 'running' ? (
                 <>
                   <Loader2 size={14} className="spin" /> Exporting

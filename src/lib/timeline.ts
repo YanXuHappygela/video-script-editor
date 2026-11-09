@@ -216,10 +216,12 @@ export function formatTime(seconds: number, withTenths = false): string {
 
 /** "0:44.2" style used by the transport readout. */
 export function formatPrecise(seconds: number): string {
-  const safe = Math.max(0, seconds);
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
+  const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+  const tenths = Math.round(safe * 10);
+  const m = Math.floor(tenths / 600);
+  const rest = tenths % 600;
+  const whole = Math.floor(rest / 10);
+  return `${String(m).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${rest % 10}`;
 }
 
 export function sceneText(
