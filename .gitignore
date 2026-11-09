@@ -1,0 +1,6 @@
+node_modules
+dist
+.shots
+media/work
+*.log
+.DS_Store

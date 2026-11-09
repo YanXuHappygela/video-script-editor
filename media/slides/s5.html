@@ -1,0 +1,68 @@
+
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { margin: 0 }
+  @font-face {
+    font-family: "Inter";
+    src: url("fonts/inter-latin.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { width: 1600px; height: 720px; overflow: hidden }
+  body {
+    font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+    color: #14161c; background: #fbfaf7;
+    -webkit-font-smoothing: antialiased;
+  }
+  .slide { position: relative; width: 1600px; height: 720px; padding: 62px 84px 0; display: flex; gap: 56px }
+  .kicker { display:flex; align-items:center; gap:10px; font-size: 15px; letter-spacing: .14em;
+            text-transform: uppercase; color: #8b8578; font-weight: 600 }
+  .kicker i { width: 22px; height: 2px; background: #4f46e5; display:block }
+  h1 { font-size: 54px; line-height: 1.08; letter-spacing: -0.025em; font-weight: 660; }
+  h2 { font-size: 21px; font-weight: 620; letter-spacing: -0.01em }
+  p, li { font-size: 19px; line-height: 1.5; color: #3d3f47 }
+  .muted { color: #8b8578 }
+  .accent { color: #4f46e5 }
+  .num { position:absolute; right: 84px; bottom: 42px; font-size: 15px; color:#a9a49a;
+         font-variant-numeric: tabular-nums; letter-spacing: .1em }
+  .foot { position:absolute; left: 84px; bottom: 42px; font-size: 14px; color: #b0aba1; letter-spacing:.04em }
+  .card { background:#fff; border:1px solid #e8e4db; border-radius: 18px; padding: 26px 28px;
+          box-shadow: 0 1px 0 rgba(20,22,28,.03) }
+  .chip { display:inline-flex; align-items:center; gap:8px; background:#f1eefb; color:#4b3fc4;
+          border-radius: 999px; padding: 8px 16px; font-size: 15px; font-weight: 520 }
+  svg { display:block }
+  .mono { font-variant-numeric: tabular-nums }
+</style>
+<script>
+  window.addEventListener('load', () => { document.fonts && document.fonts.ready.then(() => document.body.setAttribute('data-ready','1')) })
+</script>
+</head><body>
+<div class="slide">
+  <div style="width:100%; padding-top:26px">
+    <div class="kicker"><i></i> Takeaway</div>
+    <h1 style="margin-top:22px; font-size:50px">Why the mental model matters</h1>
+    <div style="display:flex; gap:22px; margin-top:46px">
+      <div class="card" style="flex:1; min-height:250px">
+        <div class="accent mono" style="font-size:15px; letter-spacing:.12em; font-weight:700">01</div>
+        <h2 style="margin-top:16px">Occupancy</h2>
+        <p style="margin-top:10px; font-size:17px">Enough resident warps to hide memory latency.</p>
+      </div>
+      <div class="card" style="flex:1; min-height:250px">
+        <div class="accent mono" style="font-size:15px; letter-spacing:.12em; font-weight:700">02</div>
+        <h2 style="margin-top:16px">Coalescing</h2>
+        <p style="margin-top:10px; font-size:17px">Adjacent threads reading adjacent addresses.</p>
+      </div>
+      <div class="card" style="flex:1; min-height:250px">
+        <div class="accent mono" style="font-size:15px; letter-spacing:.12em; font-weight:700">03</div>
+        <h2 style="margin-top:16px">Reuse</h2>
+        <p style="margin-top:10px; font-size:17px">Stage the tile in shared memory, then compute.</p>
+      </div>
+    </div>
+    <p style="margin-top:44px; font-size:21px; color:#3d3f47">Hardware first, then the software looks obvious.</p>
+  </div>
+  <div class="foot">GMT20261106-195021 · Recording 1600x720</div>
+  <div class="num">05</div>
+</div>
+</body></html>

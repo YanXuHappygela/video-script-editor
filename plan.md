@@ -1,0 +1,155 @@
+# Vellum — transcript-first video editor
+
+## What we are building
+
+A browser video editor that looks and behaves like the attached reference: a transcript
+document on the left, a live preview with a crop frame on the right, a filmstrip timeline at the
+bottom. The transcript **is** the edit: deleting words removes that audio/video from the program,
+so the preview and the export jump over the deleted speech.
+
+Everything runs client-side (no backend): a static Vite/React app deployed as static output.
+
+## Reference design (from the screenshot)
+
+The user supplied a UI reference, so that style is reused rather than invented.
+
+- **Design movement**: editorial "document as editor" — a paper-like workspace that borrows the
+  calm of a writing app (Descript / Google Docs) instead of a dark NLE.
+- **Core principles**: (1) the transcript is the primary surface, everything else is secondary
+  chrome; (2) one accent colour — electric violet — marks every "edit state" (playhead, crop frame,
+  selection, filler words); (3) hairline borders and soft white panels, never heavy chrome;
+  (4) numbers and timecodes use tabular figures so the timeline feels instrument-like.
+- **Colour philosophy**: warm paper greys (#F5F4F1 canvas, #FFFFFF panels, #E7E4DE hairlines) keep
+  long reading sessions low-strain; near-black ink (#1B1A18) for text; a single violet (#6C4BF4) as
+  the "this is editable" signal; Export is a near-black pill so the one irreversible action reads
+  as deliberate.
+- **Layout paradigm**: a workspace with a fixed top bar, a two-column editing row (document 54% /
+  preview 46%) that collapses, and a full-width timeline dock pinned to the bottom. A slim scene
+  rail (A, B, C…) sits on the far right edge, like margin tabs.
+- **Signature elements**: the strikethrough "ghost" of removed words; the wavy filler underline;
+  the violet crop rectangle with corner handles floating over a letterboxed video.
+- **Interaction philosophy**: destructive edits are one keystroke and always reversible (undo);
+  hover reveals intent (word play, scene letter); nothing modal except export.
+- **Animation**: 120–180 ms ease-out for panels and popovers, no bounce; playhead moves on rAF,
+  never CSS-transitioned; deleted words collapse with a 160 ms width/opacity transition.
+- **Typography**: Inter (UI 12–13 px, transcript 19 px/1.85), tabular numerals for timecodes;
+  transcript measure capped near 62 characters for readability.
+- **Brand essence**: "the transcript is the timeline" — for people who would rather edit words than
+  waveforms. Precise, calm, tactile.
+- **Voice**: plain, verb-first, no exclamation marks. "Delete a sentence, the video follows."
+  "14 scenes, 3 of them trimmed."
+- **Wordmark**: lowercase `vellum` in tightly-tracked Inter SemiBold next to a mark of two vertical
+  cut marks splitting a rounded square.
+- **Signature colour**: violet #6C4BF4.
+
+## Product behaviour
+
+### Transcript editing (primary)
+- Words are the model. Each word carries source start/end, paragraph, speaker, deleted flag,
+  filler flag.
+- Click a word → playhead jumps there. Drag across words → word-level selection with a visible
+  violet highlight. Shift-click extends. ⌘/Ctrl+A selects the whole document.
+- Delete / Backspace marks the selection deleted. Removed words stay visible (toggleable) with a
+  strikethrough + 35% opacity so the edit is legible and reversible.
+- ⌘/Ctrl+Z undo, ⇧⌘Z redo (history of word/marker/crop/effect state).
+- Double-click a word → inline text correction (spelling fixes without touching timing).
+- Filler words (uh, um, like, you know, i mean, sort of, basically…) are detected and marked with a
+  wavy underline; "Remove fillers" removes every one in a single undoable action; "Restore all"
+  brings back every removed word.
+- Context menu on a selection: remove, restore, split scene here, delete scene.
+
+### Playback engine
+- The program is derived: consecutive kept words join into segments when they are adjacent in the
+  kept sequence and separated by less than 50 ms; every deleted gap and every split point starts a
+  new segment. Segments have composition times, so duration shrinks as text is deleted.
+- Playback uses the native `<video>` element. A rAF loop drives composition time, seeks when the
+  playhead crosses a segment boundary, and pauses at the program end. Deleted speech is never heard.
+- Transport: play/pause (Space), step 1 frame (←/→ when paused? use ±1 s), speed 0.5–2×, volume,
+  Split (S) at playhead, skip to start/end, Record button (documented as not available).
+
+### Preview + crop
+- 16:9 stage with the video letterboxed inside; a violet crop rectangle with 8 handles, dimmed
+  surroundings (`mask`), and drag-to-move. Aspect presets 16:9, 9:16, 1:1, 4:5, 4:3 recentre the
+  rect. Crop is stored in normalized source coordinates so it survives resizing.
+- Floating toolbar over the stage: Transform, crop, zoom (fit/percentage), Effects, Animation,
+  aspect ratio, fullscreen. Effects = brightness / contrast / saturation / grayscale applied to the
+  stage via CSS filter and to the export via ffmpeg `eq`/`hue`.
+- Right rail: lettered scene tabs (A…N) that seek and highlight the active scene.
+
+### Timeline dock
+- Transport row: expand, volume, Record, play, speed, Split; right side: zoom −/+ (px/second,
+  shown as %), pointer tool, transcript-strip toggle, scene-grid toggle.
+- Ruler with second ticks that adapts to zoom; playhead spans ruler, filmstrip and word chips.
+- Filmstrip: one clip block per scene sized by duration, thumbnails sampled from a pre-generated
+  sprite; scene name and duration on hover; selection outline on the active scene.
+- Word chips row: every kept word as a lavender chip in time order under the filmstrip, clicking
+  seeks, clicking a deleted gap is impossible (it does not exist in the program).
+- "+" tile at the head of the filmstrip → Import (documented as unavailable in the demo build, so
+  the tile is a labelled "no media" affordance instead of a dead button).
+
+### Export
+- Dialog with filename, resolution (match program / 720p / 480p), format (MP4 H.264 primary,
+  WebM VP9 fallback), a summary line (duration, scenes, cuts, crop), progress bar and log tail.
+- MP4 path: `@ffmpeg/ffmpeg` 0.12 single-thread core served from `/ffmpeg/`. Segments are written
+  to a concat list with `inpoint`/`outpoint`, re-encoded with libx264 + AAC, then crop/scale/eq are
+  applied; the result downloads via a blob URL.
+- If the wasm core cannot load, the app automatically falls back to a real-time canvas +
+  MediaRecorder capture of the same program (VP9/WebM), and says so in the dialog.
+
+## Demo media
+
+The reference shows a Google Meet recording of a GPU lecture. We ship one generated recording so
+the editor is usable immediately: five 1600×720 slides rendered from HTML, narrated with TTS, cut
+together with a slow Ken Burns move, ~45 s, H.264 with frequent keyframes (fast seeking). Word
+timings are derived from the per-paragraph audio durations and distributed by syllable weight.
+Assets: `public/media/demo.mp4`, `public/media/demo-poster.jpg`, `public/media/filmstrip.jpg`
+(thumb sprite), `src/data/demo.json` (words/paragraphs/scenes).
+
+## Project structure
+
+```
+index.html, vite.config.ts, tsconfig.json, package.json
+public/            manus-routes.json, media/*, ffmpeg/* (wasm core)
+src/main.tsx
+src/App.tsx                  layout + keyboard map + global dialogs
+src/state/store.ts           zustand store: project, selection, transport, history, ui
+src/lib/timeline.ts          segment/program derivation, comp↔source mapping, scene groups
+src/lib/fillers.ts           filler lexicon + detection
+src/lib/thumbs.ts            sprite frame lookup helpers
+src/lib/exporter.ts          ffmpeg.wasm pipeline + MediaRecorder fallback
+src/data/demo.json           generated transcript + media metadata
+src/components/TopBar.tsx
+src/components/Transcript.tsx        document panel, selection, inline edit, context menu
+src/components/Preview.tsx           stage, crop overlay, floating toolbar
+src/components/SceneRail.tsx
+src/components/Timeline.tsx          transport, ruler, filmstrip, word chips, playhead
+src/components/ExportDialog.tsx
+src/components/panels/*.tsx          Transform / Effects / View popovers
+src/styles/*.css                     tokens, layout, components
+```
+
+## Build and deploy
+
+Static build (`pnpm build` → `dist`), preview on the configured port, publication through the
+declared static `build` config. No server, database or auth.
+
+## Implementation notes (final)
+
+- **Cut model.** `buildProgram()` walks every word in order. A deleted word closes the current
+  playback segment, so only real edits become cuts; kept words up to 0.6 s apart stay inside one
+  segment, which preserves natural breaths. The programme duration is the sum of segment lengths,
+  and every word keeps a composition-time span (`wordComp`) used by the chips, the seek logic and
+  the active-word highlight.
+- **Preview playback.** `<video>` time drives the composition clock inside a rAF loop: when the
+  element reaches the end of the current segment the next segment's `start` is written to
+  `currentTime`, which is what makes deleted words disappear from playback.
+- **Export.** The kept ranges become one `select='(gte(t,a)*lt(t,b))+…'` expression shared by
+  `-vf` and `-af`, followed by `setpts=N/FRAME_RATE/TB` (and the crop/scale/eq chain) and
+  `aselect` + `asetpts=N/SR/TB`. A single decode/encode pass therefore cuts frame-accurately for
+  any number of segments; a 61.7 s programme exported to a 61.73 s file. ffmpeg.wasm
+  (single-thread core in `public/ffmpeg`) runs with `-preset ultrafast`, and a canvas +
+  MediaRecorder path is the fallback if the wasm core cannot load.
+- **Demo media.** `media/make_slides.py` renders five 1600×720 slides from Inter, the narration was
+  generated per paragraph, and `media/build_media.py` composes the MP4 (slide stills + narration +
+  sub-titles burned as nothing) and emits `src/data/demo.json` with word-level timings, a 2 fps
+  thumbnail sprite and the poster.

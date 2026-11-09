@@ -1,0 +1,66 @@
+# Vellum — delivery outcomes
+
+## 1. Workspace shell matches the reference UI
+- Top bar with brand mark, project menu, "View" dropdown, undo/redo, lock + "Personal / recording"
+  breadcrumb with rename/export menu, collaborator avatars, comment icon and a dark "Export" pill.
+- Two-panel editing row: white transcript document on the left (tab row, editable title, word-count
+  meta, action row, speaker block, transcript paragraphs), live preview on the right.
+- Right edge scene rail lettered A, B, C… with per-scene runtime, active scene highlight and
+  struck-through entries for scenes that were fully deleted.
+- Bottom timeline dock: transport row (collapse, volume, Record, play, 1×, Split), timecode readout,
+  zoom −/+, tool menu, filmstrip/words toggles, time ruler, filmstrip with a "+" tile and the row of
+  transcript word chips aligned under the clips, violet playhead.
+
+## 2. Transcript is the editing surface
+- Every word is individually addressable: click seeks the preview to that word, dragging selects a
+  word range, shift-click extends, ⌘/Ctrl+A selects the whole document.
+- Backspace/Delete removes the selected words from the programme; removed words remain visible as
+  struck-through ghosts (toggleable) so the cut can be read and restored.
+- Clicking a removed word restores it; "Restore all" restores every cut; undo/redo (⌘Z / ⇧⌘Z) covers
+  every edit including fillers, splits, deletions and renames.
+- Filler words (uh, um, like, you know, I mean, sort of, kind of, basically, actually…) are marked
+  with a wavy underline and can be removed in one undoable action ("Remove fillers" with a count).
+- Double-clicking a word allows an inline spelling correction without changing its timing.
+- Right-click menu on a selection offers cut from video, restore, split scene at playhead, delete
+  scene.
+- Deleting words immediately shortens the programme runtime shown in the doc meta and transport.
+
+## 3. Preview follows the text edit
+- Playback jumps over deleted words: a cut is created at every removed word, while natural pauses
+  inside kept speech are preserved.
+- Play/pause (Space), ±1 s (←/→), ±5 s (⇧←/→), start/end (Home/End), speed 0.5×–2×, volume, and a
+  click-anywhere timeline scrub keep the video and the playhead in sync.
+- Preview stage shows the recording with a floating toolbar: Transform, crop frame, zoom menu,
+  aspect ratio menu, Effects, Animation, cropped-output toggle and fullscreen.
+- Crop frame is a draggable violet rectangle with eight handles over a dimmed surround; moving it or
+  its handles updates the crop in percentages, and dragging a corner keeps the chosen aspect ratio.
+
+## 4. Crop, split and delete clips
+- Aspect presets Original, 16:9, 9:16, 1:1, 4:5, 4:3 recentre the crop to the largest frame with that
+  display ratio; the output resolution (e.g. 405 × 720 for 9:16) is shown live on the stage and in
+  the Transform panel.
+- Transform panel exposes numeric X/Y/W/H percentages, "show cropped output", "adjust crop frame",
+  output size and a reset for crop + effects.
+- Effects panel applies brightness, contrast, saturation and grayscale to the preview and to the
+  export.
+- Split (S or the Split button) cuts the scene under the playhead into two scenes; the rail, the
+  filmstrip and the doc cut markers update immediately.
+- Deleting a scene (context menu) removes its words from the programme and the scene is shown as
+  removed in the rail.
+
+## 5. Export a real local video file
+- Export dialog: file name, MP4 · H.264 / WebM · VP9, resolution (match crop / 1080p / 720p / 480p),
+  and a summary of runtime, output size, scenes kept, words cut, segments and colour adjustments.
+- MP4 path renders in-browser with ffmpeg.wasm: one frame-exact `select` per kept range, crop, scale,
+  colour, H.264 + AAC, faststart; the exported runtime matches the programme runtime
+  (verified: 61.7 s programme → 61.73 s file, 406 × 720 for a 9:16 crop).
+- Progress bar, live encoder log and cancel; the finished file downloads automatically and can be
+  re-downloaded from the dialog.
+- If the wasm core cannot load, the app falls back to real-time canvas + MediaRecorder capture and
+  says so, so export never dead-ends.
+
+## 6. Demo recording and delivery
+- Ship one 1600 × 720 narrated demo recording (five slides, ~63 s programme) with word-level
+  timings, a poster and a thumbnail sprite so the editor is usable on first open.
+- TypeScript project builds cleanly (`tsc --noEmit` + `vite build`), static output, checkpointed and
+  published.
