@@ -111,7 +111,7 @@ export function UploadDialog() {
             <span className="dropzone-sub">
               {busy
                 ? 'Keep this tab open — the video never leaves your machine.'
-                : 'MP4, MOV or WebM up to 45 minutes. Nothing is uploaded.'}
+                : 'MP4, MOV or WebM up to 90 minutes. Nothing is uploaded.'}
             </span>
           </button>
 
@@ -139,8 +139,8 @@ export function UploadDialog() {
           {!busy ? (
             <p className="dialog-note">
               Transcription runs on-device with Whisper, word by word, so the highlighted word
-              follows the voice after every cut. A one-minute clip usually takes a minute or two the
-              first time.
+              follows the voice after every cut. Expect roughly a minute of processing per minute of
+              recording — an hour-long call takes a while, so leave the tab open.
             </p>
           ) : null}
         </div>

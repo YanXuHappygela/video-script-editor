@@ -26,7 +26,7 @@ export type ImportProgress = {
 const SPRITE_COLS = 10;
 const SPRITE_CELL_W = 160;
 const MAX_SPRITE_FRAMES = 150;
-const MAX_SECONDS = 60 * 45;
+const MAX_SECONDS = 60 * 90;
 
 export class ImportError extends Error {}
 
@@ -82,7 +82,7 @@ async function probe(url: string) {
     throw new ImportError('That file has no usable video track.');
   }
   if (video.duration > MAX_SECONDS) {
-    throw new ImportError('Please use a recording shorter than 45 minutes.');
+    throw new ImportError('Please use a recording shorter than 90 minutes.');
   }
   return video;
 }
@@ -222,13 +222,22 @@ async function transcribe(
 
   const words: RawWord[] = [];
   const seen = new Set<string>();
+  const began = performance.now();
   for (let i = 0; i < pieces.length; i += 1) {
     const { offset, last } = pieces[i];
+    const spent = (performance.now() - began) / 1000;
+    const left = i > 0 ? (spent / i) * (pieces.length - i) : null;
+    const eta =
+      left === null
+        ? ''
+        : left > 90
+          ? ` · about ${Math.round(left / 60)} min left`
+          : ` · about ${Math.max(5, Math.round(left / 5) * 5)} s left`;
     onProgress({
       stage: 'transcribing',
       label: 'Transcribing the audio',
       ratio: i / pieces.length,
-      detail: `window ${i + 1} of ${pieces.length} · ${Math.round(offset)}s–${Math.round(last)}s`,
+      detail: `window ${i + 1} of ${pieces.length}${eta}`,
     });
     const slice = audio.subarray(
       Math.floor(offset * sampleRate),

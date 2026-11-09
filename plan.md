@@ -186,3 +186,10 @@ declared static `build` config. No server, database or auth.
 - **Document swap.** The store now holds `doc`; `loadDoc()` rebuilds the programme, fillers and
   history for the new recording. `JOIN_GAP` went from 0.6 s to 2.5 s so real pauses inside a
   recording are preserved instead of being trimmed as if they were edits.
+
+## Revision: 90 minute ceiling
+
+- `MAX_SECONDS` in `importVideo.ts` is 90 minutes; the dialog states the new ceiling and warns that
+  processing runs at roughly real time, so an hour-long recording needs patience.
+- The transcription window loop now reports an estimate ("about 3 min left") computed from the
+  windows already finished, which matters once imports run for tens of minutes.

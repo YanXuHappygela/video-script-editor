@@ -93,3 +93,9 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
   in about 45 s.
 - deleting 26 words produced segments [[0.72,3.10],[14.10,67.24]] and playback jumped source
   2.66 s → 14.57 s while the programme advanced 1.92 s → 2.84 s, so cuts are still skipped.
+
+## Revision round 4
+
+- dialog reads "up to 90 minutes"; a 91 minute file is refused with "Please use a recording shorter
+  than 90 minutes." before any decoding or model work, and the 13.7 s custom file still imports
+  (45 words, 13.4 s programme).
