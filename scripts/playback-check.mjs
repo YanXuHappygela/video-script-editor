@@ -32,7 +32,9 @@ await page.keyboard.press('Backspace');
 await new Promise((r) => setTimeout(r, 400));
 const meta = await page.$eval('.doc-meta', (el) => el.textContent.trim());
 
-// play across the cut
+// play across the cut from the very start
+await page.evaluate(() => window.__vellum.getState().seek(0));
+await new Promise((r) => setTimeout(r, 500));
 await page.click('.play-btn');
 await new Promise((r) => setTimeout(r, 400));
 const t0 = await page.evaluate(() => {

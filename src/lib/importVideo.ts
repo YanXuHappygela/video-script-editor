@@ -223,6 +223,22 @@ type AsrResult = { chunks?: AsrChunk[] };
 let modelProgress: (p: { progress: number; file?: string }) => void = () => {};
 let cached: { proxy: boolean; asr: Asr } | null = null;
 
+/**
+ * The whisper session (and its worker) holds hundreds of megabytes of wasm
+ * memory. A long recording plus a big transcript was enough to push the tab
+ * over the renderer limit, so the model is dropped as soon as it is not needed.
+ * Weights stay in the HTTP cache, so the next import reloads in seconds.
+ */
+export async function releaseModel() {
+  const asr = cached?.asr;
+  cached = null;
+  try {
+    await (asr as unknown as { dispose?: () => Promise<void> } | undefined)?.dispose?.();
+  } catch {
+    /* the worker may already be gone */
+  }
+}
+
 async function getPipeline(useProxy: boolean) {
   if (cached && cached.proxy === useProxy) return cached.asr;
   const asr = await loadPipeline(useProxy);
@@ -468,7 +484,12 @@ export async function importVideo(
       onProgress({ stage: 'audio', label: 'Extracting the audio', ratio }),
     );
 
-    const raw = await transcribe(audio, onProgress, signal);
+    let raw;
+    try {
+      raw = await transcribe(audio, onProgress, signal);
+    } finally {
+      await releaseModel();
+    }
 
     const media: MediaMeta = {
       src: url,

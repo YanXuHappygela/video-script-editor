@@ -221,3 +221,16 @@ declared static `build` config. No server, database or auth.
   `veryfast crf 20 -tune stillimage -g 2s`, and the crop origin/size are now even and clamped so
   4:2:0 chroma stays aligned. Lanczos for the upscale, `setsar=1` on the output.
 - Canvas fallback rounds its source rectangle, so a fractional crop no longer resamples per frame.
+
+## Revision: surviving a long transcript
+
+- A 90 minute import plus thousands of words could take the renderer down. Three defences:
+  1. `releaseModel()` disposes the whisper session and its worker as soon as transcription ends;
+     the weights stay in the HTTP cache, so the next import reloads in seconds (verified: two
+     consecutive imports of the same file, 22 s then 19 s).
+  2. The transcript chips in the timeline are windowed: only chips inside the scroll viewport plus
+     a 600 px margin are mounted, quantised to 400 px so playback auto-scroll does not re-render.
+     A 13 000 word document now mounts ~100 chips instead of 13 020.
+  3. An `ErrorBoundary` replaces a dead page with a card that names the failure and offers reload.
+- Stress evidence: 13 020 words, 1 571 fillers removed in one step -> 1 381 segments, 1 380 cut
+  marks, page alive, heap 139 MB (was 13 020 mounted chips before the windowing).

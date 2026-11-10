@@ -53,10 +53,37 @@ export function Timeline() {
   const [showWords, setShowWords] = useState(true);
   const [showFilm, setShowFilm] = useState(true);
   const [menu, setMenu] = useState<'speed' | 'volume' | 'tool' | null>(null);
+  // only the chips inside the viewport are mounted: a 90 minute transcript has
+  // more than ten thousand of them and they used to all render at once
+  const [window_, setWindow_] = useState({ from: 0, to: 2400 });
 
   const pps = zoom;
   const duration = Math.max(program.duration, 1);
   const canvasWidth = Math.max(560, duration * pps + 24);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      // quantised so a smooth auto-scroll during playback does not re-render
+      const from = Math.floor(Math.max(0, el.scrollLeft - 600) / 400) * 400;
+      const to = Math.ceil((el.scrollLeft + el.clientWidth + 600) / 400) * 400;
+      setWindow_((prev) => (prev.from === from && prev.to === to ? prev : { from, to }));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -336,7 +363,12 @@ export function Timeline() {
 
               {showWords ? (
                 <div className="chips">
-                  {Object.entries(program.wordComp).map(([id, span]) => {
+                  {Object.entries(program.wordComp)
+                    .filter(
+                      ([, span]) =>
+                        span.end * pps >= window_.from && span.start * pps <= window_.to,
+                    )
+                    .map(([id, span]) => {
                     const w = Math.max(2, (span.end - span.start) * pps - 1);
                     const text = texts[id] ?? wordById.get(id)?.text ?? '';
                     return (

@@ -116,3 +116,12 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
 - static-slide stability after the fix: mean frame-to-frame difference 0.098/255 (max 0.39) on the
   cropped export, and 0.112 (max 0.35) for the full demo export at 406x720.
 - full demo export through the UI: programme 66.52 s, file 66.53 s, 1996 frames, 9:16 crop, 49 s encode.
+
+## Revision round 7
+
+- stress: 13 020 word / 109 minute synthetic transcript, "Remove fillers" removes 1 571 words in one
+  undoable step; 1 381 segments and 1 380 cut marks render, playhead plays, undo/redo round trip
+  works, no page errors.
+- chips mounted: 13 020 before -> 64-132 after windowing; scrolling keeps them aligned under clips.
+- forced render error shows the recovery card ("The editor hit a problem") instead of a blank tab.
+- regression: cut skipping still works from t=0 (source +23.65 s while composition +11.90 s).
