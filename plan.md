@@ -251,3 +251,17 @@ killed by the browser. Causes, all fixed:
    Playback on a 12 000 word document went from 8 fps with 150 ms stalls to 60 fps with none.
 4. The chip strip is a memo component and the spoken word is a single overlay element instead of a
    class on twelve thousand buttons.
+
+## Revision: the export is as long as the cut
+
+The supplied Zoom recording contains three streams: audio, video and a `bin_data` timecode track
+that lasts the whole 4254 s. `ffmpeg` maps that data stream by default, so it survived into the
+export with its original length: players then reported a file as long as the recording, playing the
+real cut first and black silence for the remainder. The export now maps `0:v:0` and `0:a:0?` only,
+drops data/subtitle streams and metadata, and caps the output at the programme duration with
+`-t` and `-shortest`.
+
+Evidence (3 minute excerpt of the same recording, 51 words cut, programme 130.27 s):
+before the fix the file had a `bin_data` stream of 3954.52 s; after it holds exactly two streams and
+runs 130.261 s, with a real final frame. The cropped 1:1 export of a 6.18 s programme is 720x720 and
+6.180 s.

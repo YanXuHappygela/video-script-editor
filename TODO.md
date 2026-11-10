@@ -135,3 +135,13 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
 - end to end with a 90 s excerpt of the same recording: imported in 91 s (136 words, 13 paragraphs),
   drag selected 11 words, Backspace cut them, meta "125 words · 8 scenes · 1:18.9 runtime".
 - seeks at 120/900/1800/2300 s land exactly (93-337 ms) and the decoded frames are clean.
+
+## Revision round 9
+
+- root cause: the recording's third `bin_data` track (4254 s) was copied into the export, so the file kept
+  the original length and showed black silence after the cut.
+- fix: map only `0:v:0` and `0:a:0?`, `-dn -sn`, no metadata or chapters, `-t` at the programme
+  duration plus `-shortest`.
+- verified: 130.27 s programme → 130.261 s file with two streams (earlier: 130.292 s file carrying a
+  3954.52 s data track); 6.18 s cropped 1:1 programme → 720x720, 6.180 s; demo 50.4 s → 50.400 s;
+  final frame of the excerpt is real content, not black.

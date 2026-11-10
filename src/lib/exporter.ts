@@ -141,11 +141,23 @@ async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
   const rate = pickFps(parseFps(probeLines));
   req.onLog(`frame rate normalised to ${rate} fps`);
   const { chain: vf } = filterChain(req.crop, req.media, req.effects, req.height, rate);
+  // Only the picture and the sound are mapped. Screen recorders (Zoom, Teams,
+  // GoPro) ship a third `bin_data` timecode track that ffmpeg copies by default;
+  // it keeps its original length, so the player shows a file as long as the
+  // recording with black silence after the real cut.
+  const duration = Math.max(0.04, req.program.duration);
   const args = [
     '-y',
     '-i', 'input.mp4',
+    '-map', '0:v:0',
+    '-map', '0:a:0?',
+    '-dn',
+    '-sn',
+    '-map_metadata', '-1',
+    '-map_chapters', '-1',
     '-vf', [`fps=${rate}`, `select='${expr}'`, 'setpts=N/FRAME_RATE/TB', vf].filter(Boolean).join(','),
     '-af', [`aselect='${expr}'`, 'asetpts=N/SR/TB'].join(','),
+    '-t', duration.toFixed(3),
   ];
   args.push(
     '-c:v', 'libx264',
@@ -159,6 +171,7 @@ async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
     '-c:a', 'aac',
     '-b:a', '160k',
     '-movflags', '+faststart',
+    '-shortest',
     'out.mp4',
   );
 
