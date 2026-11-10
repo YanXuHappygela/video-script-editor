@@ -193,3 +193,16 @@ declared static `build` config. No server, database or auth.
   processing runs at roughly real time, so an hour-long recording needs patience.
 - The transcription window loop now reports an estimate ("about 3 min left") computed from the
   windows already finished, which matters once imports run for tens of minutes.
+
+## Revision: long recordings no longer freeze
+
+- Measured cause: each 30 s window of Whisper base.en takes ~19 s on this machine, and ONNX ran on
+  the main thread, so a 47 minute file blocked the tab for the whole transcription — indistinguishable
+  from a hang. Progress sat at 0% because the ratio only advanced between windows.
+- `env.backends.onnx.wasm.proxy = true` moves inference into a worker; the editor, the spinner and the
+  cancel button stay live (measured worst-case round trip 846 ms instead of a 180 s stall).
+- `importVideo` accepts an `AbortSignal`; the dialog owns an `AbortController`, "Stop import" aborts
+  between windows, and the previous recording is left untouched.
+- Progress reports window, elapsed clock and remaining estimate from the measured window time, so a
+  long recording shows "window 3 of 12 · 0:37 elapsed · about 3 min left" instead of 0%.
+- If the worker cannot start in a given browser the first call falls back to the main thread silently.

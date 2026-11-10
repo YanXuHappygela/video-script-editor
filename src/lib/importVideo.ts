@@ -30,6 +30,18 @@ const MAX_SECONDS = 60 * 90;
 
 export class ImportError extends Error {}
 
+export class ImportCancelled extends Error {
+  constructor() {
+    super('Import cancelled.');
+  }
+}
+
+export type ImportOptions = { signal?: AbortSignal };
+
+function checkCancelled(signal?: AbortSignal) {
+  if (signal?.aborted) throw new ImportCancelled();
+}
+
 function videoElement(): HTMLVideoElement {
   const v = document.createElement('video');
   v.preload = 'auto';
@@ -183,30 +195,71 @@ async function decodeAudio(file: File, onProgress: (ratio: number) => void) {
 
 type RawWord = { text: string; start: number; end: number };
 
-async function transcribe(
-  audio: Float32Array,
-  onProgress: (p: ImportProgress) => void,
-): Promise<RawWord[]> {
+async function loadPipeline(useProxy: boolean) {
   const { pipeline, env } = await import('@huggingface/transformers');
   env.allowLocalModels = false;
-
-  let modelRatio = 0;
-  onProgress({ stage: 'model', label: 'Downloading the speech model', ratio: 0 });
-
-  const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-base.en', {
+  try {
+    // run inference in a worker so the editor and the cancel button stay live
+    const wasm = env.backends?.onnx?.wasm;
+    if (wasm) wasm.proxy = useProxy;
+  } catch {
+    /* older builds ignore the flag */
+  }
+  return pipeline('automatic-speech-recognition', 'Xenova/whisper-base.en', {
     dtype: 'q8',
     device: 'wasm',
     progress_callback: (p: { status?: string; progress?: number; file?: string }) => {
       if (p.status === 'progress' && typeof p.progress === 'number') {
-        modelRatio = p.progress / 100;
-        onProgress({
-          stage: 'model',
-          label: 'Downloading the speech model',
-          ratio: modelRatio,
-          detail: p.file,
-        });
+        modelProgress({ ...p, progress: p.progress / 100 });
       }
     },
+  });
+}
+
+type Asr = Awaited<ReturnType<typeof loadPipeline>>;
+type AsrChunk = { text: string; timestamp: [number, number | null] };
+type AsrResult = { chunks?: AsrChunk[] };
+
+let modelProgress: (p: { progress: number; file?: string }) => void = () => {};
+let cached: { proxy: boolean; asr: Asr } | null = null;
+
+async function getPipeline(useProxy: boolean) {
+  if (cached && cached.proxy === useProxy) return cached.asr;
+  const asr = await loadPipeline(useProxy);
+  cached = { proxy: useProxy, asr };
+  return asr;
+}
+
+function formatLeft(seconds: number) {
+  if (seconds >= 120) return `about ${Math.round(seconds / 60)} min left`;
+  return `about ${Math.max(5, Math.round(seconds / 5) * 5)} s left`;
+}
+
+function formatClock(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+async function transcribe(
+  audio: Float32Array,
+  onProgress: (p: ImportProgress) => void,
+  signal?: AbortSignal,
+): Promise<RawWord[]> {
+  checkCancelled(signal);
+  modelProgress = (p) =>
+    onProgress({
+      stage: 'model',
+      label: 'Downloading the speech model',
+      ratio: p.progress,
+      detail: p.file,
+    });
+  onProgress({ stage: 'model', label: 'Downloading the speech model', ratio: 0 });
+
+  let proxied = true;
+  let asr = await getPipeline(true).catch(() => {
+    proxied = false;
+    return getPipeline(false);
   });
 
   const sampleRate = 16000;
@@ -223,29 +276,61 @@ async function transcribe(
   const words: RawWord[] = [];
   const seen = new Set<string>();
   const began = performance.now();
+  let perWindow = 0;
+
   for (let i = 0; i < pieces.length; i += 1) {
+    checkCancelled(signal);
     const { offset, last } = pieces[i];
     const spent = (performance.now() - began) / 1000;
-    const left = i > 0 ? (spent / i) * (pieces.length - i) : null;
-    const eta =
-      left === null
-        ? ''
-        : left > 90
-          ? ` · about ${Math.round(left / 60)} min left`
-          : ` · about ${Math.max(5, Math.round(left / 5) * 5)} s left`;
+    const left = perWindow ? perWindow * (pieces.length - i) : null;
+    const detail = [
+      `window ${i + 1} of ${pieces.length}`,
+      `${formatClock(spent)} elapsed`,
+      left
+        ? formatLeft(left)
+        : pieces.length > 6
+          ? `about ${Math.max(1, Math.round((total * 0.72) / 60))} min for this recording`
+          : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
     onProgress({
       stage: 'transcribing',
       label: 'Transcribing the audio',
-      ratio: i / pieces.length,
-      detail: `window ${i + 1} of ${pieces.length}${eta}`,
+      ratio: (i + 0.15) / pieces.length,
+      detail,
     });
+
     const slice = audio.subarray(
       Math.floor(offset * sampleRate),
       Math.floor(last * sampleRate),
     );
-    const out = (await asr(slice, { return_timestamps: 'word' })) as {
-      chunks?: { text: string; timestamp: [number, number | null] }[];
-    };
+
+    const run = async (engine: Asr) =>
+      (await engine(slice, { return_timestamps: 'word' })) as AsrResult;
+
+    const windowBegan = performance.now();
+    let out: AsrResult;
+    try {
+      out = await run(asr);
+    } catch (err) {
+      if (proxied) {
+        // the worker could not start in this browser: fall back to the main thread
+        proxied = false;
+        asr = await getPipeline(false);
+        out = await run(asr);
+      } else {
+        throw err;
+      }
+    }
+    perWindow = (performance.now() - windowBegan) / 1000;
+    console.info(
+      `[vellum] window ${i + 1}/${pieces.length} (${(last - offset).toFixed(1)}s) in ${Math.round(
+        perWindow * 1000,
+      )}ms${proxied ? '' : ' [main thread]'}`,
+    );
+    checkCancelled(signal);
+
     for (const chunk of out.chunks ?? []) {
       const text = chunk.text.replace(/\s+/g, ' ').trim();
       if (!text) continue;
@@ -260,9 +345,15 @@ async function transcribe(
       if (words.length && start_ < words[words.length - 1].start - 0.2) continue;
       words.push({ text, start: start_, end: Math.max(end_, start_ + 0.12) });
     }
+    onProgress({
+      stage: 'transcribing',
+      label: 'Transcribing the audio',
+      ratio: (i + 1) / pieces.length,
+      detail: `window ${i + 1} of ${pieces.length}`,
+    });
   }
-  onProgress({ stage: 'transcribing', label: 'Transcribing the audio', ratio: 1 });
 
+  checkCancelled(signal);
   if (!words.length) {
     throw new ImportError('No speech was detected in this recording.');
   }
@@ -347,7 +438,10 @@ function buildDoc(title: string, media: MediaMeta, raw: RawWord[]): ProjectDoc {
 export async function importVideo(
   file: File,
   onProgress: (p: ImportProgress) => void,
+  options: ImportOptions = {},
 ): Promise<ProjectDoc> {
+  const { signal } = options;
+  checkCancelled(signal);
   if (!/^video\//.test(file.type) && !/\.(mp4|m4v|mov|webm)$/i.test(file.name)) {
     throw new ImportError('Please choose an MP4 (or MOV/WebM) video file.');
   }
@@ -374,7 +468,7 @@ export async function importVideo(
       onProgress({ stage: 'audio', label: 'Extracting the audio', ratio }),
     );
 
-    const raw = await transcribe(audio, onProgress);
+    const raw = await transcribe(audio, onProgress, signal);
 
     const media: MediaMeta = {
       src: url,

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileVideo, Loader2, Upload, X } from 'lucide-react';
 import { useEditor } from '../state/store';
-import { importVideo } from '../lib/importVideo';
+import { ImportCancelled, importVideo } from '../lib/importVideo';
 import type { ImportProgress } from '../lib/importVideo';
 
 export function UploadDialog() {
@@ -11,18 +11,30 @@ export function UploadDialog() {
   const showToast = useEditor((s) => s.showToast);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hover, setHover] = useState(false);
 
   useEffect(() => {
     if (!open) {
+      abortRef.current?.abort();
+      abortRef.current = null;
       setBusy(false);
       setProgress(null);
       setError(null);
+      setElapsed(0);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const tick = window.setInterval(() => setElapsed((Date.now() - started) / 1000), 500);
+    return () => window.clearInterval(tick);
+  }, [busy]);
 
   useEffect(() => {
     if (!open || busy) return;
@@ -33,18 +45,30 @@ export function UploadDialog() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, busy, close]);
 
+  const stop = () => {
+    abortRef.current?.abort();
+  };
+
   const run = async (file: File) => {
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
     setError(null);
+    setElapsed(0);
     setProgress({ stage: 'reading', label: 'Reading the video', ratio: null });
     try {
-      const doc = await importVideo(file, setProgress);
+      const doc = await importVideo(file, setProgress, { signal: controller.signal });
       loadDoc(doc);
       showToast(`Loaded ${doc.title} — ${doc.words.length} words transcribed`);
     } catch (err) {
-      setError((err as Error).message || 'The video could not be imported.');
+      if (err instanceof ImportCancelled) {
+        showToast('Import cancelled — the current recording is unchanged');
+      } else {
+        setError((err as Error).message || 'The video could not be imported.');
+      }
       setProgress(null);
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
     }
   };
@@ -68,7 +92,14 @@ export function UploadDialog() {
               Drop an MP4 and Vellum transcribes it into an editable script.
             </div>
           </div>
-          <button className="icon-btn" onClick={close} disabled={busy} aria-label="Close">
+          <button
+            className="icon-btn"
+            onClick={() => {
+              stop();
+              close();
+            }}
+            aria-label="Close"
+          >
             <X size={16} />
           </button>
         </div>
@@ -122,7 +153,10 @@ export function UploadDialog() {
               </div>
               <div className="progress-meta">
                 <span>{progress?.label}</span>
-                <span>{pct != null ? `${pct}%` : '…'}</span>
+                <span>
+                  {pct != null ? `${pct}%` : '…'}
+                  {busy && elapsed > 1 ? ` · ${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, '0')}` : ''}
+                </span>
               </div>
               {progress?.detail ? <div className="progress-detail">{progress.detail}</div> : null}
               {progress?.stage === 'model' ? (
@@ -148,8 +182,14 @@ export function UploadDialog() {
         <div className="dialog-foot">
           <span className="foot-hint">Replaces the current recording — your edits are not kept.</span>
           <div className="foot-actions">
-            <button className="btn secondary" onClick={close} disabled={busy}>
-              Cancel
+            <button
+              className="btn secondary"
+              onClick={() => {
+                if (busy) stop();
+                else close();
+              }}
+            >
+              {busy ? 'Stop import' : 'Cancel'}
             </button>
             <button className="btn primary" onClick={() => inputRef.current?.click()} disabled={busy}>
               <Upload size={14} strokeWidth={2.2} />

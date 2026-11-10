@@ -99,3 +99,12 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
 - dialog reads "up to 90 minutes"; a 91 minute file is refused with "Please use a recording shorter
   than 90 minutes." before any decoding or model work, and the 13.7 s custom file still imports
   (45 words, 13.4 s programme).
+
+## Revision round 5
+
+- reproduced with a 5 minute clip: 12 windows x ~19 s = 224 s, and the tab stopped answering polls
+  (180 s protocol timeouts) for the whole run, with the bar stuck at 0%.
+- after the fix: worker inference, max poll lag 846 ms, progress 1% -> 10% within two windows,
+  "window 2 of 12 · 0:19 elapsed · about 4 min left", Stop import ends the run and the demo document
+  is unchanged.
+- production build verified with the same 5 minute file (window 1 in 19.1 s, no main-thread fallback).
