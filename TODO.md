@@ -125,3 +125,13 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
 - chips mounted: 13 020 before -> 64-132 after windowing; scrolling keeps them aligned under clips.
 - forced render error shows the recovery card ("The editor hit a problem") instead of a blank tab.
 - regression: cut skipping still works from t=0 (source +23.65 s while composition +11.90 s).
+
+## Revision round 8
+
+- reproduction: the supplied 71 min recording loaded with a 12 763 word transcript — click to paint
+  568 ms, playback 8 fps with 120-150 ms long tasks, drag selection effectively unusable.
+- after: click 23-34 ms, seek 33 ms (was 509 ms), playback 60 fps with zero long tasks, heap 45 → 51 MB
+  over 8 s of playback (was 45 → 163 MB), real drag over 26 words in 482 ms.
+- end to end with a 90 s excerpt of the same recording: imported in 91 s (136 words, 13 paragraphs),
+  drag selected 11 words, Backspace cut them, meta "125 words · 8 scenes · 1:18.9 runtime".
+- seeks at 120/900/1800/2300 s land exactly (93-337 ms) and the decoded frames are clean.

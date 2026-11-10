@@ -234,3 +234,20 @@ declared static `build` config. No server, database or auth.
   3. An `ErrorBoundary` replaces a dead page with a card that names the failure and offers reload.
 - Stress evidence: 13 020 words, 1 571 fillers removed in one step -> 1 381 segments, 1 380 cut
   marks, page alive, heap 139 MB (was 13 020 mounted chips before the windowing).
+
+## Revision: editing a feature-length transcript
+
+Reproduced with the supplied 71 minute Zoom recording (1600x720, 25 fps, 108 MB). Every click in the
+transcript cost ~570 ms and every playback frame ~130 ms, so the editor felt corrupted and could be
+killed by the browser. Causes, all fixed:
+
+1. `openContext` was recreated on every render, which invalidated the memo on every paragraph: a caret
+   move rebuilt all 12 763 word spans. Wrapped in `useCallback`; paragraphs are now `ParaRow` memos
+   keyed on primitives, so a click re-renders one paragraph. Click cost 568 ms → 23 ms.
+2. `wordAtComp` allocated `Object.entries` over the whole transcript on every call, i.e. once per
+   animation frame. `Program.order` keeps a sorted array and the lookup is a binary search.
+3. The filmstrip built one thumbnail per 66 px across the whole programme: 8 000 nodes for 71 minutes.
+   Cells are clipped to the visible scroll window, and the ruler ticks are memoised.
+   Playback on a 12 000 word document went from 8 fps with 150 ms stalls to 60 fps with none.
+4. The chip strip is a memo component and the spoken word is a single overlay element instead of a
+   class on twelve thousand buttons.

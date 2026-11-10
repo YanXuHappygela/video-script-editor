@@ -4,3 +4,5 @@ dist
 media/work
 *.log
 .DS_Store
+
+public/zoom-test.mp4

@@ -2118,3 +2118,15 @@ input[type="range"]::-webkit-slider-thumb {
   gap: 8px;
   justify-content: flex-end;
 }
+
+/* the spoken word is one element, not a class on twelve thousand chips */
+.chip-cursor {
+  position: absolute;
+  top: 3.5px;
+  height: 23px;
+  border-radius: 4px;
+  background: var(--violet);
+  opacity: 0.3;
+  pointer-events: none;
+  z-index: 2;
+}

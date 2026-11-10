@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronsLeft,
@@ -22,6 +22,43 @@ import { useEditor } from '../state/store';
 import { compToSource, formatPrecise, formatTime } from '../lib/timeline';
 import { spriteStyle } from '../lib/thumbs';
 import { MenuItem, Popover } from './ui';
+
+type ChipStripProps = {
+  spans: Record<string, { start: number; end: number }>;
+  labels: Record<string, string>;
+  pps: number;
+  from: number;
+  to: number;
+  onSeek: (t: number) => void;
+};
+
+/**
+ * The chip strip is memoised without the playhead: highlighting the spoken word
+ * used to rebuild twelve thousand buttons on every animation frame.
+ */
+const ChipStrip = memo(function ChipStrip({ spans, labels, pps, from, to, onSeek }: ChipStripProps) {
+  return (
+    <div className="chips">
+      {Object.entries(spans)
+        .filter(([, span]) => span.end * pps >= from && span.start * pps <= to)
+        .map(([id, span]) => {
+          const w = Math.max(2, (span.end - span.start) * pps - 1);
+          return (
+            <button
+              key={id}
+              className="chip"
+              style={{ position: 'absolute', left: span.start * pps, width: w }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => onSeek(span.start + 0.005)}
+              title={labels[id]}
+            >
+              {w > 30 ? labels[id] : ''}
+            </button>
+          );
+        })}
+    </div>
+  );
+});
 
 export function Timeline() {
   const doc = useEditor((s) => s.doc);
@@ -56,6 +93,12 @@ export function Timeline() {
   // only the chips inside the viewport are mounted: a 90 minute transcript has
   // more than ten thousand of them and they used to all render at once
   const [window_, setWindow_] = useState({ from: 0, to: 2400 });
+
+  const labels = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const w of doc.words) out[w.id] = texts[w.id] ?? w.text;
+    return out;
+  }, [doc, texts]);
 
   const pps = zoom;
   const duration = Math.max(program.duration, 1);
@@ -93,39 +136,64 @@ export function Timeline() {
     else if (x > el.scrollLeft + el.clientWidth - 70) el.scrollLeft = x - el.clientWidth + 70;
   }, [playhead, playing, pps]);
 
-  const seekFromClientX = (clientX: number) => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const t = (clientX - rect.left) / pps;
-    seek(Math.max(0, Math.min(t, program.duration)));
-  };
+  // scrub handlers stay stable so memoised children do not rebuild every frame
+  const scrubRef = useRef({ pps, duration: program.duration });
+  scrubRef.current = { pps, duration: program.duration };
 
-  const startScrub = (e: React.PointerEvent) => {
-    e.preventDefault();
-    scrubbing.current = true;
-    seekFromClientX(e.clientX);
-    const move = (ev: PointerEvent) => {
-      if (scrubbing.current) seekFromClientX(ev.clientX);
-    };
-    const up = () => {
-      scrubbing.current = false;
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
+  const seekFromClientX = useCallback(
+    (clientX: number) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const t = (clientX - rect.left) / scrubRef.current.pps;
+      seek(Math.max(0, Math.min(t, scrubRef.current.duration)));
+    },
+    [seek],
+  );
+
+  const startScrub = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      scrubbing.current = true;
+      seekFromClientX(e.clientX);
+      const move = (ev: PointerEvent) => {
+        if (scrubbing.current) seekFromClientX(ev.clientX);
+      };
+      const up = () => {
+        scrubbing.current = false;
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    },
+    [seekFromClientX],
+  );
 
   const step = pps >= 90 ? 1 : pps >= 45 ? 2 : pps >= 22 ? 5 : 10;
-  const ticks: number[] = [];
-  for (let t = 0; t <= duration + step; t += step) ticks.push(t);
+  const ruler = useMemo(() => {
+    const nodes: React.ReactNode[] = [];
+    for (let t = 0; t <= duration + step; t += step) {
+      const major = t % (step * 2) === 0;
+      nodes.push(
+        <span key={t}>
+          <span className={`ruler-tick ${major ? 'major' : ''}`} style={{ left: t * pps }} />
+          {major ? (
+            <span className="ruler-label" style={{ left: t * pps }}>
+              {formatTime(t)}
+            </span>
+          ) : null}
+        </span>,
+      );
+    }
+    return nodes;
+  }, [duration, pps, step]);
 
   const activeSceneId =
     program.scenes.find((s) => playhead >= s.compStart && playhead < s.compEnd)?.id ??
     program.scenes[program.scenes.length - 1]?.id;
 
-  const wordById = new Map(doc.words.map((w) => [w.id, w]));
+  const activeSpan = activeWord ? program.wordComp[activeWord] ?? null : null;
 
   return (
     <footer className="dock" style={compact ? { height: 46 } : undefined}>
@@ -287,22 +355,7 @@ export function Timeline() {
           <div className="tl-scroll" ref={scrollRef}>
             <div className="tl-canvas" ref={canvasRef} style={{ width: canvasWidth }}>
               <div className="ruler" onPointerDown={startScrub}>
-                {ticks.map((t) => {
-                  const major = t % (step * 2) === 0;
-                  return (
-                    <span key={t}>
-                      <span
-                        className={`ruler-tick ${major ? 'major' : ''}`}
-                        style={{ left: t * pps }}
-                      />
-                      {major ? (
-                        <span className="ruler-label" style={{ left: t * pps }}>
-                          {formatTime(t)}
-                        </span>
-                      ) : null}
-                    </span>
-                  );
-                })}
+                {ruler}
               </div>
 
               {showFilm ? (
@@ -310,7 +363,13 @@ export function Timeline() {
                   {program.scenes.map((scene) => {
                     const w = (scene.compEnd - scene.compStart) * pps;
                     if (w < 1.5) return null;
-                    const cells = Math.max(1, Math.round(w / 66));
+                    // only the cells inside the viewport are mounted: a 70 minute
+                    // recording at 125 px/s would otherwise build 8000 thumbnails
+                    const left = scene.compStart * pps;
+                    const from = Math.max(left, window_.from);
+                    const to = Math.min(left + w, window_.to);
+                    if (to <= from) return null;
+                    const cells = Math.max(1, Math.round((to - from) / 66));
                     return (
                       <div
                         key={scene.id}
@@ -328,15 +387,17 @@ export function Timeline() {
                       >
                         <div className="clip-strip">
                           {Array.from({ length: cells }).map((_, k) => {
-                            const t =
-                              scene.compStart +
-                              ((k + 0.5) / cells) * (scene.compEnd - scene.compStart);
+                            const px = from + (k + 0.5) * 66;
+                            const t = px / pps;
                             const src = compToSource(program, t);
                             return (
                               <span
                                 key={k}
                                 className="thumb"
-                                style={spriteStyle(doc.media, src, w / cells, 61)}
+                                style={{
+                                  ...spriteStyle(doc.media, src, 66, 61),
+                                  marginLeft: k === 0 ? from - left : undefined,
+                                }}
                               />
                             );
                           })}
@@ -362,29 +423,24 @@ export function Timeline() {
                 : null}
 
               {showWords ? (
-                <div className="chips">
-                  {Object.entries(program.wordComp)
-                    .filter(
-                      ([, span]) =>
-                        span.end * pps >= window_.from && span.start * pps <= window_.to,
-                    )
-                    .map(([id, span]) => {
-                    const w = Math.max(2, (span.end - span.start) * pps - 1);
-                    const text = texts[id] ?? wordById.get(id)?.text ?? '';
-                    return (
-                      <button
-                        key={id}
-                        className={`chip ${activeWord === id ? 'playing' : ''}`}
-                        style={{ position: 'absolute', left: span.start * pps, width: w }}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => seek(span.start + 0.005)}
-                        title={text}
-                      >
-                        {w > 30 ? text : ''}
-                      </button>
-                    );
-                  })}
-                </div>
+                <ChipStrip
+                  spans={program.wordComp}
+                  labels={labels}
+                  pps={pps}
+                  from={window_.from}
+                  to={window_.to}
+                  onSeek={seek}
+                />
+              ) : null}
+
+              {showWords && activeSpan ? (
+                <span
+                  className="chip-cursor"
+                  style={{
+                    left: activeSpan.start * pps,
+                    width: Math.max(2, (activeSpan.end - activeSpan.start) * pps - 1),
+                  }}
+                />
               ) : null}
 
               <div className="playhead" style={{ left: playhead * pps }} />

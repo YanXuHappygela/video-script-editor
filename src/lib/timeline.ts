@@ -36,6 +36,8 @@ export type Program = {
   segments: Segment[];
   scenes: Scene[];
   wordComp: Record<string, WordSpan>;
+  /** word spans sorted by start, so the active word is a binary search */
+  order: { id: string; start: number; end: number }[];
   sceneOf: Record<string, string>;
   duration: number;
 };
@@ -165,7 +167,10 @@ export function buildProgram(
     }
   }
 
-  return { segments, scenes, wordComp, sceneOf, duration };
+  const order = Object.entries(wordComp)
+    .map(([id, span]) => ({ id, start: span.start, end: span.end }))
+    .sort((a, b) => a.start - b.start);
+  return { segments, scenes, wordComp, order, sceneOf, duration };
 }
 
 export function compToSource(program: Program, t: number): number {
@@ -198,13 +203,25 @@ export function segmentAt(program: Program, t: number): Segment | null {
   return program.segments[program.segments.length - 1];
 }
 
+/** Word under a programme time; allocation free so playback can call it per frame. */
 export function wordAtComp(program: Program, t: number): string | null {
-  let best: string | null = null;
-  for (const [id, span] of Object.entries(program.wordComp)) {
-    if (t >= span.start - 0.001 && t <= span.end + 0.001) return id;
-    if (span.start <= t) best = id;
+  const order = program.order;
+  if (!order.length) return null;
+  let lo = 0;
+  let hi = order.length - 1;
+  let best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (order[mid].start <= t) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
-  return best;
+  if (best < 0) return null;
+  const span = order[best];
+  return span.id;
 }
 
 export function formatTime(seconds: number, withTenths = false): string {
