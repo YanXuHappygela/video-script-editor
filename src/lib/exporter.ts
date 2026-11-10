@@ -32,16 +32,23 @@ export function outputSize(crop: Rect, media: MediaMeta, height: number | null) 
   return { width: even(w), height: even(height) };
 }
 
-function filterChain(crop: Rect, media: MediaMeta, effects: Effects, height: number | null) {
-  const x = Math.round(crop.x * media.width);
-  const y = Math.round(crop.y * media.height);
-  const w = even(crop.w * media.width);
-  const h = even(crop.h * media.height);
+function filterChain(
+  crop: Rect,
+  media: MediaMeta,
+  effects: Effects,
+  height: number | null,
+  rate: number,
+) {
+  // chroma is subsampled: odd origins and sizes make 4:2:0 shifts visible
+  const x = Math.max(0, Math.floor((crop.x * media.width) / 2) * 2);
+  const y = Math.max(0, Math.floor((crop.y * media.height) / 2) * 2);
+  const w = Math.min(media.width - x, even(crop.w * media.width));
+  const h = Math.min(media.height - y, even(crop.h * media.height));
   const parts: string[] = [];
   if (!(crop.x === 0 && crop.y === 0 && crop.w === 1 && crop.h === 1)) {
     parts.push(`crop=${w}:${h}:${x}:${y}`);
   }
-  if (height) parts.push(`scale=-2:${even(height)}`);
+  if (height) parts.push(`scale=-2:${even(height)}:flags=lanczos`);
   const b = effects.brightness / 100;
   const c = 1 + effects.contrast / 100;
   const s = Math.max(0, 1 + effects.saturation / 100);
@@ -51,7 +58,39 @@ function filterChain(crop: Rect, media: MediaMeta, effects: Effects, height: num
   if (effects.grayscale > 0.5) {
     parts.push(`hue=s=${Math.max(0, 1 - effects.grayscale / 100).toFixed(3)}`);
   }
-  return parts.join(',');
+  parts.push(`setsar=1`);
+  return { chain: parts.join(','), rate };
+}
+
+/**
+ * Screen recordings are usually variable frame rate, and `setpts=N/FRAME_RATE/TB`
+ * assumes a constant one: a 7.9 s clip exported as 5.6 s. Normalising to a fixed
+ * grid first keeps the cut in real time and stops the player repeating frames.
+ */
+function pickFps(raw: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 30;
+  if (raw < 20) return 30;
+  if (raw > 55) return 60;
+  if (raw >= 45) return 50;
+  if (raw >= 27) return 30;
+  if (raw >= 23) return 24;
+  return 25;
+}
+
+function parseFps(lines: string[]): number {
+  for (const line of lines) {
+    if (!/Video:/.test(line)) continue;
+    // `tbr` is the nominal grid a screen recorder stamps frames on, while `fps`
+    // on a variable-rate file is only the average (often 20-22 for 30 fps grids)
+    const tbr = /([\d.]+)\s*tbr/.exec(line);
+    if (tbr) {
+      const value = Number.parseFloat(tbr[1]);
+      if (Number.isFinite(value) && value >= 1 && value <= 240) return value;
+    }
+    const fps = /([\d.]+)\s*fps/.exec(line);
+    if (fps) return Number.parseFloat(fps[1]);
+  }
+  return 30;
 }
 
 /* ------------------------------------------------------------------ ffmpeg */
@@ -84,23 +123,39 @@ async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
     .join('+');
   req.onLog(`${ranges.length} kept ranges`);
 
-  ffmpeg.on('log', ({ message }) => req.onLog(message));
+  const probeLines: string[] = [];
+  ffmpeg.on('log', ({ message }) => {
+    probeLines.push(message);
+    req.onLog(message);
+  });
   ffmpeg.on('progress', ({ progress }) => {
     if (Number.isFinite(progress)) req.onProgress(Math.min(0.99, Math.max(0.01, progress)), 'encoding');
   });
 
-  const vf = filterChain(req.crop, req.media, req.effects, req.height);
+  // ask the demuxer for the stream header to learn the real frame rate
+  try {
+    await ffmpeg.exec(['-hide_banner', '-i', 'input.mp4']);
+  } catch {
+    /* probing exits non-zero: the header is already in the log */
+  }
+  const rate = pickFps(parseFps(probeLines));
+  req.onLog(`frame rate normalised to ${rate} fps`);
+  const { chain: vf } = filterChain(req.crop, req.media, req.effects, req.height, rate);
   const args = [
     '-y',
     '-i', 'input.mp4',
-    '-vf', [`select='${expr}'`, 'setpts=N/FRAME_RATE/TB', vf].filter(Boolean).join(','),
+    '-vf', [`fps=${rate}`, `select='${expr}'`, 'setpts=N/FRAME_RATE/TB', vf].filter(Boolean).join(','),
     '-af', [`aselect='${expr}'`, 'asetpts=N/SR/TB'].join(','),
   ];
   args.push(
     '-c:v', 'libx264',
-    '-preset', 'ultrafast',
-    '-crf', '22',
+    '-preset', 'veryfast',
+    '-crf', '20',
+    '-tune', 'stillimage',
+    '-g', String(rate * 2),
     '-pix_fmt', 'yuv420p',
+    '-fps_mode', 'cfr',
+    '-r', String(rate),
     '-c:a', 'aac',
     '-b:a', '160k',
     '-movflags', '+faststart',
@@ -202,17 +257,11 @@ async function exportWithRecorder(req: ExportRequest): Promise<Blob> {
 
   const draw = () => {
     ctx.filter = filter;
-    ctx.drawImage(
-      video,
-      req.crop.x * video.videoWidth,
-      req.crop.y * video.videoHeight,
-      req.crop.w * video.videoWidth,
-      req.crop.h * video.videoHeight,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
+    const sx = Math.max(0, Math.round(req.crop.x * video.videoWidth));
+    const sy = Math.max(0, Math.round(req.crop.y * video.videoHeight));
+    const sw = Math.max(2, Math.min(video.videoWidth - sx, Math.round(req.crop.w * video.videoWidth)));
+    const sh = Math.max(2, Math.min(video.videoHeight - sy, Math.round(req.crop.h * video.videoHeight)));
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   };
 
   const segments = req.program.segments;

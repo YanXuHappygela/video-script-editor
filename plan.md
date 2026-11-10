@@ -206,3 +206,18 @@ declared static `build` config. No server, database or auth.
 - Progress reports window, elapsed clock and remaining estimate from the measured window time, so a
   long recording shows "window 3 of 12 · 0:37 elapsed · about 3 min left" instead of 0%.
 - If the worker cannot start in a given browser the first call falls back to the main thread silently.
+
+## Revision: export stability
+
+- Root cause found on a variable-frame-rate clip (Zoom-style screen recordings, which also explains
+  the `GMT..._Recording_1600x720` title): `setpts=N/FRAME_RATE/TB` assumed a constant rate, so a
+  7.9 s span exported as 5.6 s. Video ran ~28% ahead of its own audio, and the player compensated by
+  repeating and skipping frames — the "vibration" on a static slide.
+- The chain now normalises first: `fps=<rate>,select=...,setpts=N/FRAME_RATE/TB,crop,scale,setsar=1`
+  with `-fps_mode cfr -r <rate>`. The rate comes from the demuxer header, preferring `tbr` (the
+  nominal grid) over `fps` (an average on VFR files) and snapping to 24/25/30/50/60, with 30 for
+  slide decks recorded below 20 fps.
+- Encode moved from `ultrafast crf 22` (no deblocking, visible flicker on flat gradients) to
+  `veryfast crf 20 -tune stillimage -g 2s`, and the crop origin/size are now even and clamped so
+  4:2:0 chroma stays aligned. Lanczos for the upscale, `setsar=1` on the output.
+- Canvas fallback rounds its source rectangle, so a fractional crop no longer resamples per frame.

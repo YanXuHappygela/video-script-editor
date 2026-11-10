@@ -108,3 +108,11 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
   "window 2 of 12 · 0:19 elapsed · about 4 min left", Stop import ends the run and the demo document
   is unchanged.
 - production build verified with the same 5 minute file (window 1 in 19.1 s, no main-thread fallback).
+
+## Revision round 6
+
+- VFR reproduction: 12 s Zoom-style clip (r_frame_rate 30, average 21.2 fps). Old chain exported it at
+  8.0 s instead of 11.24 s; the new chain gives 11.27 s, CFR 30 fps, 338 frames, uniform 33 ms spacing.
+- static-slide stability after the fix: mean frame-to-frame difference 0.098/255 (max 0.39) on the
+  cropped export, and 0.112 (max 0.35) for the full demo export at 406x720.
+- full demo export through the UI: programme 66.52 s, file 66.53 s, 1996 frames, 9:16 crop, 49 s encode.
