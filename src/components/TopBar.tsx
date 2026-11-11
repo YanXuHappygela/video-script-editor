@@ -1,13 +1,9 @@
 import { useState } from 'react';
 import {
   ChevronDown,
-  Command,
   Download,
   Upload,
-  Home,
   Lock,
-  Sparkles,
-  MessageCircle,
   Redo2,
   Undo2,
   Menu as MenuIcon,
@@ -15,7 +11,6 @@ import {
   Check,
   Keyboard,
   RotateCcw,
-  Pencil,
 } from 'lucide-react';
 import { useEditor } from '../state/store';
 import { MenuItem, Popover } from './ui';
@@ -55,7 +50,7 @@ export function TopBar() {
               />
             </svg>
           </span>
-          <span className="brand-word">vellum</span>
+          <span className="brand-word">VideoScriptEditor</span>
         </div>
 
         <div className="popover-wrap">
@@ -73,13 +68,6 @@ export function TopBar() {
             </MenuItem>
             <MenuItem icon={<Keyboard size={14} />} onClick={() => { setPanel('shortcuts'); setMenu(null); }}>
               Keyboard shortcuts
-            </MenuItem>
-            <div className="menu-sep" />
-            <MenuItem
-              icon={<Home size={14} />}
-              onClick={() => { showToast('Projects dashboard is not part of this build'); setMenu(null); }}
-            >
-              All projects
             </MenuItem>
           </Popover>
         </div>
@@ -131,9 +119,6 @@ export function TopBar() {
           </button>
           <Popover open={menu === 'title'} onClose={() => setMenu(null)} width={248}>
             <div className="menu-label">Recording</div>
-            <MenuItem icon={<Pencil size={14} />} onClick={() => { setMenu(null); showToast('Click the title inside the document to rename'); }}>
-              Rename recording
-            </MenuItem>
             <MenuItem icon={<Download size={14} />} onClick={() => { setMenu(null); openExport(); }}>
               Export video
             </MenuItem>
@@ -146,18 +131,6 @@ export function TopBar() {
       </div>
 
       <div className="topbar-right">
-        <button className="icon-btn" title="Magic edit" onClick={() => showToast('Magic edit is not part of this build')}>
-          <Sparkles size={16} strokeWidth={1.8} />
-        </button>
-        <div className="avatars">
-          <span className="avatar owner">A</span>
-          <span className="avatar ghost" title="Invite collaborators">
-            +
-          </span>
-        </div>
-        <button className="icon-btn" title="Comments" onClick={() => showToast('Comments are not part of this build')}>
-          <MessageCircle size={16} strokeWidth={1.8} />
-        </button>
         <button className="btn-upload" onClick={openUpload} title="Import an MP4 to edit">
           <Upload size={14} strokeWidth={2.1} />
           Upload
@@ -166,9 +139,6 @@ export function TopBar() {
           <Download size={14} strokeWidth={2} />
           Export
         </button>
-        <span className="icon-btn" style={{ width: 18, color: 'var(--ink-4)' }} title="⌘E to export">
-          <Command size={13} strokeWidth={1.8} />
-        </span>
       </div>
     </header>
   );

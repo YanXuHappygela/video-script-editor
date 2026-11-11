@@ -10,7 +10,7 @@ const slug = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-    .slice(0, 60) || 'vellum-export';
+    .slice(0, 60) || 'videoscripteditor-export';
 
 type Status = 'idle' | 'running' | 'done' | 'error';
 
@@ -81,7 +81,7 @@ export function ExportDialog() {
   const download = (url: string, ext: string, name: string) => {
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${name || 'vellum-export'}.${ext}`;
+    a.download = `${name || 'videoscripteditor-export'}.${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();

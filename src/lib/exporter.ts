@@ -358,7 +358,7 @@ export async function runExport(req: ExportRequest): Promise<ExportResult> {
   } catch (err) {
     if (req.cancelled.value) throw err;
     // keep the reason in the console so a fallback is never silent
-    console.warn('[vellum] ffmpeg export failed:', err);
+    console.warn('[VideoScriptEditor] ffmpeg export failed:', err);
     req.onLog(`ffmpeg failed: ${(err as Error).message}`);
     req.onLog('falling back to real-time capture (WebM)');
     req.onProgress(0, 'fallback capture');

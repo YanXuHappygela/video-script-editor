@@ -1,4 +1,4 @@
-# Vellum — transcript-first video editor
+# VideoScriptEditor — transcript-first video editor
 
 ## What we are building
 
@@ -38,7 +38,7 @@ The user supplied a UI reference, so that style is reused rather than invented.
   waveforms. Precise, calm, tactile.
 - **Voice**: plain, verb-first, no exclamation marks. "Delete a sentence, the video follows."
   "14 scenes, 3 of them trimmed."
-- **Wordmark**: lowercase `vellum` in tightly-tracked Inter SemiBold next to a mark of two vertical
+- **Wordmark**: `VideoScriptEditor` in tightly-tracked Inter SemiBold next to a mark of two vertical
   cut marks splitting a rounded square.
 - **Signature colour**: violet #6C4BF4.
 
@@ -265,3 +265,12 @@ Evidence (3 minute excerpt of the same recording, 51 words cut, programme 130.27
 before the fix the file had a `bin_data` stream of 3954.52 s; after it holds exactly two streams and
 runs 130.261 s, with a real final frame. The cropped 1:1 export of a 6.18 s programme is 720x720 and
 6.180 s.
+
+## Revision: only working controls
+
+Every control that opened a placeholder toast was removed rather than left in place: the collaborator
+avatars and comment bubble, the magic-edit button, the ⌘E hint, the "All projects" and "Rename
+recording" menu items, the "Scenes" tab, the document's speaker/collapse icons, the "Add speaker"
+button, the Record button and the "+" media tile in the timeline gutter (the gutter itself is gone, so
+the filmstrip now starts at the panel edge). The project is named VideoScriptEditor in the window
+title, the wordmark, the package, the route manifest and the default export filename.

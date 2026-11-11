@@ -7,7 +7,6 @@ import {
   MousePointer2,
   Pause,
   Play,
-  Plus,
   Scissors,
   SkipBack,
   SkipForward,
@@ -80,7 +79,6 @@ export function Timeline() {
   const sceneSel = useEditor((s) => s.sceneSel);
   const selectScene = useEditor((s) => s.selectScene);
   const deleteSelectedScene = useEditor((s) => s.deleteSelectedScene);
-  const showToast = useEditor((s) => s.showToast);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -179,7 +177,7 @@ export function Timeline() {
         <span key={t}>
           <span className={`ruler-tick ${major ? 'major' : ''}`} style={{ left: t * pps }} />
           {major ? (
-            <span className="ruler-label" style={{ left: t * pps }}>
+            <span className={`ruler-label ${t === 0 ? 'first' : ''}`} style={{ left: t * pps }}>
               {formatTime(t)}
             </span>
           ) : null}
@@ -231,10 +229,6 @@ export function Timeline() {
           </Popover>
         </div>
 
-        <button className="rec-btn" onClick={() => showToast('Recording is not available in this demo')}>
-          <span className="rec-dot" />
-          Record
-        </button>
 
         <button className="play-btn" onClick={togglePlay} title="Play / pause (Space)">
           {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
@@ -342,16 +336,6 @@ export function Timeline() {
 
       {compact ? null : (
         <div className="timeline-main">
-          <div className="tl-gutter">
-            <button
-              className="add-tile"
-              title="Add media (not available in this demo)"
-              onClick={() => showToast('This demo ships one recording — media import is disabled')}
-            >
-              <Plus size={16} strokeWidth={1.8} />
-            </button>
-          </div>
-
           <div className="tl-scroll" ref={scrollRef}>
             <div className="tl-canvas" ref={canvasRef} style={{ width: canvasWidth }}>
               <div className="ruler" onPointerDown={startScrub}>

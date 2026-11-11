@@ -341,7 +341,7 @@ async function transcribe(
     }
     perWindow = (performance.now() - windowBegan) / 1000;
     console.info(
-      `[vellum] window ${i + 1}/${pieces.length} (${(last - offset).toFixed(1)}s) in ${Math.round(
+      `[VideoScriptEditor] window ${i + 1}/${pieces.length} (${(last - offset).toFixed(1)}s) in ${Math.round(
         perWindow * 1000,
       )}ms${proxied ? '' : ' [main thread]'}`,
     );

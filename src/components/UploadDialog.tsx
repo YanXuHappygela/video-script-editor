@@ -89,7 +89,7 @@ export function UploadDialog() {
           <div>
             <div className="dialog-title">Import a recording</div>
             <div className="dialog-sub">
-              Drop an MP4 and Vellum transcribes it into an editable script.
+              Drop an MP4 and VideoScriptEditor transcribes it into an editable script.
             </div>
           </div>
           <button

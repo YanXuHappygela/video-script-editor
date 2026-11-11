@@ -1,4 +1,4 @@
-# Vellum — delivery outcomes
+# VideoScriptEditor — delivery outcomes
 
 Status: delivered. Evidence from the automated checks in `scripts/`:
 
@@ -145,3 +145,13 @@ Status: delivered. Evidence from the automated checks in `scripts/`:
 - verified: 130.27 s programme → 130.261 s file with two streams (earlier: 130.292 s file carrying a
   3954.52 s data track); 6.18 s cropped 1:1 programme → 720x720, 6.180 s; demo 50.4 s → 50.400 s;
   final frame of the excerpt is real content, not black.
+
+## Revision round 10
+
+- removed controls that only raised a placeholder toast: collaborator avatars and "+", comment bubble,
+  magic edit, ⌘E hint, "All projects", "Rename recording", the "Scenes" tab, the document speaker and
+  collapse icons, "Add speaker", Record, and the "+" media tile (with its gutter).
+- renamed Vellum to VideoScriptEditor in the window title and description, the wordmark, package name,
+  route manifest, upload copy and default export filename.
+- verified: typecheck clean, no unused imports, timeline starts flush with the panel and the 00:00
+  label clears the playhead.

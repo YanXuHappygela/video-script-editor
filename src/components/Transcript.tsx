@@ -1,7 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Captions,
-  ChevronsUpDown,
   Eraser,
   Eye,
   EyeOff,
@@ -10,7 +8,6 @@ import {
   Scissors,
   Trash2,
   Undo2,
-  UserPlus,
   Video,
 } from 'lucide-react';
 import { useEditor } from '../state/store';
@@ -140,7 +137,6 @@ export function Transcript() {
   const rename = useEditor((s) => s.rename);
   const seek = useEditor((s) => s.seek);
   const splitAtPlayhead = useEditor((s) => s.splitAtPlayhead);
-  const showToast = useEditor((s) => s.showToast);
 
   const [editing, setEditing] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -271,29 +267,6 @@ export function Transcript() {
             <PencilLine size={13} strokeWidth={1.9} />
             Write
           </button>
-          <button
-            className="doc-tab"
-            onClick={() => showToast('The script view is not part of this build')}
-          >
-            <Captions size={13} strokeWidth={1.9} />
-            Scenes
-          </button>
-        </div>
-        <div className="doc-head-actions">
-          <button
-            className="icon-btn"
-            title="Add speaker"
-            onClick={() => showToast('This recording has one speaker')}
-          >
-            <UserPlus size={15} strokeWidth={1.8} />
-          </button>
-          <button
-            className="icon-btn"
-            title="Collapse document"
-            onClick={() => showToast('Layout lock is on')}
-          >
-            <ChevronsUpDown size={15} strokeWidth={1.8} />
-          </button>
         </div>
       </div>
 
@@ -325,13 +298,6 @@ export function Transcript() {
         </div>
 
         <div className="doc-actions">
-          <button
-            className="text-btn"
-            onClick={() => showToast('Speakers cannot be added in this demo')}
-          >
-            <UserPlus size={13} strokeWidth={1.9} />
-            Add speaker
-          </button>
           <button
             className="text-btn danger"
             onClick={removeFillers}

@@ -15,7 +15,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[vellum] editor crashed', error, info.componentStack);
+    console.error('[VideoScriptEditor] editor crashed', error, info.componentStack);
   }
 
   render() {
