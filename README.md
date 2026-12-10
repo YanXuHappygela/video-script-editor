@@ -36,8 +36,8 @@ machine, and the export is encoded locally with ffmpeg compiled to WebAssembly.
 ## Install and run locally
 
 ```bash
-git clone <this-repository> videoscripteditor
-cd videoscripteditor
+git clone https://github.com/YanXuHappygela/video-script-editor.git
+cd video-script-editor
 pnpm install
 pnpm dev
 ```
