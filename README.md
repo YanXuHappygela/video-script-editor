@@ -164,6 +164,15 @@ docs/editor.png       screenshot used above
 - **Nothing is stored server-side** — reloading the page returns to the demo recording, so export what
   you need before closing the tab.
 
+## Licence
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Yan Xu.
+
+The app code is MIT. Two bundled pieces carry their own terms: the ffmpeg core in
+`public/ffmpeg` is a GPLv3 build of FFmpeg (it includes x264, which is what makes H.264 export
+possible), so redistributing a build that contains it means honouring the GPL for that binary; the
+Whisper weights downloaded on first import are MIT from OpenAI, and Transformers.js is Apache-2.0.
+
 ## Notes
 
 - The demo recording and its transcript are generated for this project; replace `public/media/demo.mp4`
