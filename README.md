@@ -7,7 +7,7 @@ the programme at the playhead, delete a segment, then export a real MP4.
 Everything runs in the browser: no backend, no upload, no account. The recording never leaves your
 machine, and the export is encoded locally with ffmpeg compiled to WebAssembly.
 
-![The editor: transcript on the left, preview on the right, filmstrip and word chips below](docs/editor.png)
+![The VideoScriptEditor workspace: the editable transcript on the left, the preview with crop controls on the right, and the filmstrip with word chips below](docs/editor.png)
 
 ## Features
 
