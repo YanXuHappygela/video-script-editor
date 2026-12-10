@@ -1,48 +1,137 @@
 # VideoScriptEditor
 
-A transcript-first video editor. The transcript *is* the timeline: select words and delete them and
-the picture and sound follow, because the player and the export skip the cut ranges. You can also
-crop the frame, split the programme at the playhead, delete a segment, import your own MP4 (it is
-transcribed on your machine) and export a real MP4 file.
+Edit video by editing its transcript. Select words in the script and delete them — the picture and
+the sound follow, because the player and the export skip exactly those ranges. Crop the frame, split
+the programme at the playhead, delete a segment, then export a real MP4.
 
-Everything runs in the browser. There is no backend, no upload and no account: the video never leaves
-the machine, and the export is produced locally with ffmpeg compiled to WebAssembly.
+Everything runs in the browser: no backend, no upload, no account. The recording never leaves your
+machine, and the export is encoded locally with ffmpeg compiled to WebAssembly.
+
+![The editor: transcript on the left, preview on the right, filmstrip and word chips below](docs/editor.png)
+
+## Features
+
+- **Transcript editing.** Drag to select words (or click one and extend with ⇧←/⇧→), press
+  ⌫/Delete to cut them. Cut words stay visible as struck-through text, and can be restored by
+  double-clicking them or with **Removed words → Restore all**.
+- **Filler removal.** One click finds and cuts every "um", "uh", "like", "you know" and friends as a
+  single undoable step.
+- **Frame-accurate cuts.** Deleting a word removes only its time range; the remaining audio and video
+  are rejoined without drift.
+- **Crop.** Pick an aspect ratio (Original, 1:1, 4:5, 9:16, 16:9), drag the frame or its handles, and
+  press the check to apply. The crop applies to the preview and to the exported file.
+- **Split and delete segments.** Split at the playhead, click a segment in the filmstrip, then delete
+  it — the transcript and the timeline stay in sync.
+- **Import your own MP4.** Up to 90 minutes; audio is transcribed on-device with Whisper and aligned
+  to word-level timestamps, so the highlight follows the voice.
+- **Export.** MP4 (H.264/AAC) through ffmpeg.wasm, or WebM through real-time capture as a fallback.
+  Output length is exactly the edited programme, never the length of the source.
 
 ## Requirements
 
-- **Node.js 20 or 22** (`node -v`)
-- **pnpm 9 or newer** (`npm install -g pnpm` if you do not have it)
+- **Node.js 20 or 22** — `node -v`
+- **pnpm 9 or newer** — `npm install -g pnpm` if you do not have it
 - A current browser: Chrome or Edge 110+, Safari 16.4+, Firefox 115+
 
-## Run it
+## Install and run locally
 
 ```bash
+git clone <this-repository> videoscripteditor
+cd videoscripteditor
 pnpm install
 pnpm dev
 ```
 
-Open <http://localhost:3000>. The app opens on a demo recording so you can try editing immediately;
-use **Upload** to bring in your own MP4 (up to 90 minutes).
+Open <http://localhost:3000>. The editor opens on a bundled demo recording so you can try it
+immediately; use **Upload** to bring in your own MP4.
 
-## Build a production copy
+Production build:
 
 ```bash
 pnpm build      # type-checks, then writes dist/
 pnpm preview    # serves dist/ on http://localhost:3000
 ```
 
-`dist/` is a plain static folder — any static host works (`npx serve dist`, nginx, S3, GitHub Pages).
+`dist/` is a plain static folder — `npx serve dist`, nginx, S3 or GitHub Pages all work. There is no
+server-side component.
 
-## What happens on first use
+## How to use it
 
-- **Transcription** downloads the Whisper base English model (about 40 MB) from the Hugging Face CDN
-  once per browser profile, then caches it. It runs in a Web Worker, so the interface stays
-  responsive; roughly one minute of audio takes about a minute to transcribe on a laptop. The dialog
-  shows an estimate and can be cancelled.
-- **Export** loads `public/ffmpeg/ffmpeg-core.wasm` (31 MB, already in the repository) — no CDN call.
-  A 10 minute recording takes a couple of minutes to encode; the dialog reports progress.
-- The only network requests are the font (Google Fonts), the Whisper model on first import, and
-  nothing else.
+### 1. Start a project
+
+The demo recording loads by default. To edit your own file, press **Upload**, drop an MP4 (up to 90
+minutes) and wait for transcription — roughly real time on a laptop, with a live progress estimate
+and a Cancel button. The first import downloads the Whisper base English model (about 40 MB) once per
+browser profile.
+
+### 2. Edit the script
+
+| To do this | Do that |
+| --- | --- |
+| Select a word | Click it |
+| Select several words | Drag across them, or ⇧← / ⇧→ |
+| Select everything | ⌘A / Ctrl+A |
+| Cut the selection | ⌫ / Delete |
+| Restore a cut word | Double-click it, or **Removed words → Restore all** |
+| Cut every filler word | **Remove fillers** |
+| Undo / redo | ⌘Z / ⇧⌘Z |
+
+Cut words remain in the document with a strikethrough, so you can always see what was removed and put
+it back. The header shows the live result: word count, scene count, runtime and how many words were
+cut.
+
+### 3. Move around
+
+Click any word to seek to it. Play with **Space**, step with ←/→ in the text, nudge the playhead 5 s
+with ⌥←/⌥→, jump to the ends with Home/End. The scene rail on the right lists every scene with its
+duration; click one to jump there.
+
+### 4. Crop
+
+Press **Crop** (or the aspect chip) → choose a ratio → drag the violet frame or its eight handles →
+press the check to apply, Esc to cancel. The badge under the preview shows the output size, and the
+crop is applied to the export.
+
+### 5. Split and delete segments
+
+Put the playhead where you want a boundary and press **Split** (or `S`). Click a segment in the
+filmstrip to select it, then press **Delete segment** (or Delete). Deleting a segment cuts its words
+too, so the transcript always matches the video.
+
+### 6. Export
+
+Press **Export**, choose MP4 (precise, ffmpeg.wasm) or WebM (real-time capture), and export. The
+dialog reports progress and the browser saves the file. A ten-minute programme takes a couple of
+minutes to encode; the file's duration equals the edited programme, not the source recording.
+
+## Keyboard shortcuts
+
+| Action | Keys |
+| --- | --- |
+| Play / pause | Space |
+| Cut selected words | ⌫ / Delete |
+| Delete selected segment | Delete |
+| Move the text caret | ← / → |
+| Extend the selection | ⇧← / ⇧→ |
+| Select all words | ⌘A / Ctrl+A |
+| Split segment at playhead | S |
+| Nudge the playhead 5 s | ⌥← / ⌥→ |
+| Go to start / end | Home / End |
+| Apply a crop | Enter |
+| Cancel a crop | Esc |
+| Undo / redo | ⌘Z / ⇧⌘Z |
+| Export video | ⌘E |
+
+## How it works
+
+The document is the source of truth: a list of words with start/end times. Deleting words marks them
+as cut, and `src/lib/timeline.ts` derives a *programme* from the kept words — a set of kept ranges,
+their cumulative offsets, and the mapping from every word to its position in the programme. The
+player seeks across cut ranges, the filmstrip draws the kept ranges, and the exporter turns each kept
+range into a `select` term so ffmpeg cuts picture and sound in one pass.
+
+Transcription uses `Xenova/whisper-base.en` (int8) through Transformers.js on ONNX Runtime Web in a
+Web Worker, in 30-second windows with 4-second overlap, requesting word-level timestamps.
 
 ## Project layout
 
@@ -57,19 +146,26 @@ src/
   lib/exporter.ts     ffmpeg.wasm MP4 export, MediaRecorder fallback
   lib/importVideo.ts  MP4 import, audio decode, Whisper transcription, word alignment
   lib/thumbs.ts       filmstrip thumbnails from the sprite sheet
-  styles/app.css      whole design system
+  styles/app.css      the whole design system
 public/
   media/              demo recording, poster, filmstrip sprite
   ffmpeg/             ffmpeg.wasm core used by the exporter
+docs/editor.png       screenshot used above
 ```
+
+## Troubleshooting
+
+- **Port 3000 is taken** — `pnpm dev --port 5173`.
+- **Import seems stuck** — the first run downloads the model; watch the dialog's estimate. Close other
+  heavy tabs if memory is tight, and note that a 90-minute file takes about as long to transcribe.
+- **Export falls back to WebM** — ffmpeg.wasm needs roughly 1 GB of free memory for long recordings.
+  The dialog says which encoder produced the file.
+- **Safari** — requires 16.4+; Chrome handles very long recordings more comfortably.
+- **Nothing is stored server-side** — reloading the page returns to the demo recording, so export what
+  you need before closing the tab.
 
 ## Notes
 
-- Colours, type and spacing live in `src/styles/app.css`; the layout is a three-row shell (top bar,
-  document + preview, timeline dock).
-- The demo recording is a short lecture deck, generated for this project; replace
-  `public/media/demo.mp4` and `src/data/demo.json` to ship a different default project.
-- If port 3000 is taken, run `pnpm dev --port 5173` (the export and transcription do not care about
-  the port).
-- Very long recordings (over an hour) are supported, but the browser tab needs enough memory for the
-  decode; close other heavy tabs if the import dialog stalls.
+- The demo recording and its transcript are generated for this project; replace `public/media/demo.mp4`
+  and `src/data/demo.json` to ship a different default project.
+- The only network requests are the web font, the Whisper model on first import, and nothing else.
