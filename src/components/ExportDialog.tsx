@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, Film, Loader2, X } from 'lucide-react';
 import { useEditor } from '../state/store';
 import { runExport, outputSize } from '../lib/exporter';
-import type { ExportFormat } from '../lib/exporter';
+import type { ExportFormat, ExportQuality } from '../lib/exporter';
 import { formatTime } from '../lib/timeline';
 
 const slug = (s: string) =>
@@ -13,6 +13,12 @@ const slug = (s: string) =>
     .slice(0, 60) || 'videoscripteditor-export';
 
 type Status = 'idle' | 'running' | 'done' | 'error';
+
+const QUALITY_HINT: Record<ExportQuality, string> = {
+  fast: 'ultrafast · crf 28 — about twice as fast, larger file',
+  balanced: 'superfast · crf 26 — default, fastest for a given file size',
+  high: 'veryfast · crf 20 — the old default, smallest file, slowest',
+};
 
 export function ExportDialog() {
   const doc = useEditor((s) => s.doc);
@@ -28,6 +34,7 @@ export function ExportDialog() {
   const [filename, setFilename] = useState(slug(title));
   const [format, setFormat] = useState<ExportFormat>('mp4');
   const [height, setHeight] = useState<number | null>(null);
+  const [quality, setQuality] = useState<ExportQuality>('balanced');
   const [status, setStatus] = useState<Status>('idle');
   const [ratio, setRatio] = useState(0);
   const [message, setMessage] = useState('');
@@ -109,6 +116,7 @@ export function ExportDialog() {
         effects,
         media: doc.media,
         format,
+        quality,
         height,
         cancelled: cancelled.current,
         onProgress: (r, msg) => {
@@ -222,6 +230,32 @@ export function ExportDialog() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="field">
+            <span className="field-label">Encoder</span>
+            <div className="seg">
+              {(
+                [
+                  ['fast', 'Fast'],
+                  ['balanced', 'Balanced'],
+                  ['high', 'High quality'],
+                ] as [ExportQuality, string][]
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  className={quality === value ? 'on' : ''}
+                  onClick={() => setQuality(value)}
+                  disabled={status === 'running' || format === 'webm'}
+                  title={QUALITY_HINT[value]}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
+              {format === 'webm' ? 'WebM capture ignores the encoder setting' : QUALITY_HINT[quality]}
+            </span>
           </div>
 
           <dl className="summary">

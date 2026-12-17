@@ -3,12 +3,28 @@ import type { Effects, MediaMeta, Rect } from './types';
 
 export type ExportFormat = 'mp4' | 'webm';
 
+/**
+ * libx264 in wasm has no SIMD and no threads, so the preset is the only real
+ * speed lever. Measured on a 40 s cut of a 1600x720 30 fps screen recording:
+ * `veryfast · crf20` 80 s / 2.06 MB, `superfast · crf26` 62 s / 1.93 MB,
+ * `ultrafast · crf28` 39 s / 5.97 MB.
+ */
+export type ExportQuality = 'fast' | 'balanced' | 'high';
+
+const ENCODERS: Record<ExportQuality, { preset: string; crf: string }> = {
+  fast: { preset: 'ultrafast', crf: '28' },
+  balanced: { preset: 'superfast', crf: '26' },
+  high: { preset: 'veryfast', crf: '20' },
+};
+
 export type ExportRequest = {
   program: Program;
   crop: Rect;
   effects: Effects;
   media: MediaMeta;
   format: ExportFormat;
+  /** encoder speed/quality trade-off, defaults to `balanced` */
+  quality?: ExportQuality;
   /** target height in px, or null to keep the cropped source size */
   height: number | null;
   onProgress: (ratio: number, message: string) => void;
@@ -95,58 +111,59 @@ function parseFps(lines: string[]): number {
 
 /* ------------------------------------------------------------------ ffmpeg */
 
-async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
-  const { FFmpeg } = await import('@ffmpeg/ffmpeg');
-  const ffmpeg = new FFmpeg();
-  const origin = window.location.origin;
+type Ffmpeg = import('@ffmpeg/ffmpeg').FFmpeg;
+type Range = { start: number; end: number };
 
-  req.onLog('loading ffmpeg.wasm core (single thread)');
-  await ffmpeg.load({
+type EncodeContext = {
+  ranges: Range[];
+  expr: string;
+  vf: string;
+  rate: number;
+  duration: number;
+  hasAudio: boolean;
+  encoder: { preset: string; crf: string };
+  source: Uint8Array;
+};
+
+const CORE = () => {
+  const origin = window.location.origin;
+  return {
     coreURL: `${origin}/ffmpeg/ffmpeg-core.js`,
     wasmURL: `${origin}/ffmpeg/ffmpeg-core.wasm`,
-  });
-  if (req.cancelled.value) throw new Error('cancelled');
-  req.onLog('core ready');
+  };
+};
 
-  const response = await fetch(req.media.src);
-  if (!response.ok) throw new Error(`cannot read source video (${response.status})`);
-  const source = new Uint8Array(await response.arrayBuffer());
-  req.onLog(`source ${(source.byteLength / 1048576).toFixed(1)} MB`);
-  await ffmpeg.writeFile('input.mp4', source);
+async function loadCore(): Promise<Ffmpeg> {
+  const { FFmpeg } = await import('@ffmpeg/ffmpeg');
+  const instance = new FFmpeg();
+  await instance.load(CORE());
+  return instance;
+}
 
-  // Every kept range becomes one term of a select expression, so both streams
-  // are cut frame-accurately in a single decode/encode pass.
-  const ranges = req.program.segments.filter((seg) => seg.end - seg.start >= 0.02);
-  if (!ranges.length) throw new Error('nothing to export');
-  const expr = ranges
-    .map((seg) => `(gte(t,${seg.start.toFixed(3)})*lt(t,${seg.end.toFixed(3)}))`)
-    .join('+');
-  req.onLog(`${ranges.length} kept ranges`);
+const selectExpr = (ranges: Range[]) =>
+  ranges.map((r) => `(gte(t,${r.start.toFixed(3)})*lt(t,${r.end.toFixed(3)}))`).join('+');
 
-  const probeLines: string[] = [];
-  ffmpeg.on('log', ({ message }) => {
-    probeLines.push(message);
-    req.onLog(message);
-  });
-  ffmpeg.on('progress', ({ progress }) => {
-    if (Number.isFinite(progress)) req.onProgress(Math.min(0.99, Math.max(0.01, progress)), 'encoding');
-  });
+const videoFilter = (ctx: EncodeContext, expr: string) =>
+  [`fps=${ctx.rate}`, `select='${expr}'`, 'setpts=N/FRAME_RATE/TB', ctx.vf].filter(Boolean).join(',');
 
-  // ask the demuxer for the stream header to learn the real frame rate
-  try {
-    await ffmpeg.exec(['-hide_banner', '-i', 'input.mp4']);
-  } catch {
-    /* probing exits non-zero: the header is already in the log */
-  }
-  const rate = pickFps(parseFps(probeLines));
-  req.onLog(`frame rate normalised to ${rate} fps`);
-  const { chain: vf } = filterChain(req.crop, req.media, req.effects, req.height, rate);
+const audioFilter = (expr: string) => [`aselect='${expr}'`, 'asetpts=N/SR/TB'].join(',');
+
+const x264 = (ctx: EncodeContext) => [
+  '-c:v', 'libx264',
+  '-preset', ctx.encoder.preset,
+  '-crf', ctx.encoder.crf,
+  '-g', String(ctx.rate * 2),
+  '-pix_fmt', 'yuv420p',
+  '-fps_mode', 'cfr',
+  '-r', String(ctx.rate),
+];
+
+function sequentialArgs(ctx: EncodeContext) {
   // Only the picture and the sound are mapped. Screen recorders (Zoom, Teams,
   // GoPro) ship a third `bin_data` timecode track that ffmpeg copies by default;
   // it keeps its original length, so the player shows a file as long as the
   // recording with black silence after the real cut.
-  const duration = Math.max(0.04, req.program.duration);
-  const args = [
+  return [
     '-y',
     '-i', 'input.mp4',
     '-map', '0:v:0',
@@ -155,54 +172,382 @@ async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
     '-sn',
     '-map_metadata', '-1',
     '-map_chapters', '-1',
-    '-vf', [`fps=${rate}`, `select='${expr}'`, 'setpts=N/FRAME_RATE/TB', vf].filter(Boolean).join(','),
-    '-af', [`aselect='${expr}'`, 'asetpts=N/SR/TB'].join(','),
-    '-t', duration.toFixed(3),
-  ];
-  args.push(
-    '-c:v', 'libx264',
-    '-preset', 'veryfast',
-    '-crf', '20',
-    '-tune', 'stillimage',
-    '-g', String(rate * 2),
-    '-pix_fmt', 'yuv420p',
-    '-fps_mode', 'cfr',
-    '-r', String(rate),
+    '-vf', videoFilter(ctx, ctx.expr),
+    '-af', audioFilter(ctx.expr),
+    '-t', ctx.duration.toFixed(3),
+    ...x264(ctx),
     '-c:a', 'aac',
     '-b:a', '160k',
     '-movflags', '+faststart',
     '-shortest',
     'out.mp4',
-  );
+  ];
+}
 
-  req.onLog(`video filter: ${vf || '(none)'}`);
+function partArgs(ctx: EncodeContext, expr: string, frames: number, out: string) {
+  return [
+    '-y',
+    '-i', 'input.mp4',
+    '-map', '0:v:0',
+    '-dn',
+    '-sn',
+    '-map_metadata', '-1',
+    '-vf', videoFilter(ctx, expr),
+    '-an',
+    // cumulative frame counts keep the joined file exactly as long as a
+    // single-pass encode; per-part rounding would add a frame at every seam
+    '-frames:v', String(frames),
+    ...x264(ctx),
+    out,
+  ];
+}
 
-  // Cancel has to interrupt a multi-minute wasm encode, and the worker (plus its
-  // 32 MB heap) must go away on every exit path.
-  let watchdog = 0;
+function audioArgs(ctx: EncodeContext) {
+  return [
+    '-y',
+    '-i', 'input.mp4',
+    '-map', '0:a:0',
+    '-vn',
+    '-dn',
+    '-sn',
+    '-af', audioFilter(ctx.expr),
+    '-t', ctx.duration.toFixed(3),
+    '-c:a', 'aac',
+    '-b:a', '160k',
+    'audio.m4a',
+  ];
+}
+
+const asBytes = (data: string | Uint8Array) =>
+  typeof data === 'string' ? new TextEncoder().encode(data) : data;
+
+/**
+ * One wasm encoder runs on a single core, so a long cut is split into a few
+ * contiguous groups of kept ranges, encoded at the same time in separate
+ * workers, then stitched with the concat demuxer (stream copy) and muxed with a
+ * single audio pass. Audio is never split: AAC pads every seam to a frame
+ * boundary, which would drift the sound away from the picture.
+ */
+function planWorkers(ctx: EncodeContext) {
+  // `?workers=1` forces the single-pass path: useful when a machine misbehaves
+  const forced = Number(new URLSearchParams(window.location.search).get('workers') ?? '');
+  if (Number.isFinite(forced) && forced >= 1) return Math.min(8, Math.floor(forced));
+  if (ctx.ranges.length < 2) return 1;
+  const cores = navigator.hardwareConcurrency || 4;
+  const byCores = Math.max(1, Math.min(4, cores - 1));
+  const byDuration = Math.floor(ctx.duration / 12);
+  const mb = ctx.source.byteLength / 1048576;
+  // every worker keeps its own copy of the source in wasm memory
+  const byMemory = mb <= 64 ? 4 : mb <= 140 ? 3 : mb <= 260 ? 2 : 1;
+  return Math.max(1, Math.min(byCores, byDuration, byMemory, ctx.ranges.length));
+}
+
+/**
+ * Cuts the kept timeline into `count` contiguous parts of roughly equal length.
+ * A single long kept range is split too: with four cuts the surviving middle
+ * often lasts most of the recording, and whole-range groups would leave every
+ * worker but one idle.
+ */
+function splitParts(ranges: Range[], count: number) {
+  const total = ranges.reduce((sum, r) => sum + (r.end - r.start), 0);
+  const target = total / count;
+  const parts: { ranges: Range[]; duration: number; lastEnd: number }[] = [];
+  let current: Range[] = [];
+  let acc = 0;
+  let lastEnd = 0;
+
+  const close = () => {
+    if (!current.length) return;
+    parts.push({ ranges: current, duration: acc, lastEnd });
+    current = [];
+    acc = 0;
+  };
+
+  for (const range of ranges) {
+    let start = range.start;
+    while (start < range.end - 1e-6) {
+      const partsLeft = count - parts.length - 1;
+      const room = target - acc;
+      const left = range.end - start;
+      if (partsLeft > 0 && left > room + 1e-6) {
+        // split this range exactly where the part budget runs out
+        const boundary = Number((start + room).toFixed(3));
+        if (boundary > start + 0.01) {
+          current.push({ start, end: boundary });
+          acc += boundary - start;
+          lastEnd = boundary;
+          close();
+          start = boundary;
+          continue;
+        }
+      }
+      current.push({ start, end: range.end });
+      acc += range.end - start;
+      lastEnd = range.end;
+      start = range.end;
+    }
+  }
+  close();
+  return parts;
+}
+
+async function encodeParallel(
+  req: ExportRequest,
+  main: Ffmpeg,
+  ctx: EncodeContext,
+  count: number,
+): Promise<Uint8Array> {
+  const groups = splitParts(ctx.ranges, count);
+  let elapsed = 0;
+  const frameCounts = groups.map((g) => {
+    const start = Math.round(elapsed * ctx.rate);
+    elapsed += g.duration;
+    return Math.max(1, Math.round(elapsed * ctx.rate) - start);
+  });
+  const workers: Ffmpeg[] = [main];
+  const extra: Ffmpeg[] = [];
   try {
-    watchdog = window.setInterval(() => {
-      if (req.cancelled.value) ffmpeg.terminate();
+    for (let i = 1; i < groups.length; i += 1) {
+      const worker = await loadCore();
+      extra.push(worker);
+      workers.push(worker);
+    }
+    // written one at a time: a slice per worker at once would multiply the
+    // source in JS memory before it even reaches the wasm heaps
+    for (const worker of workers) {
+      await worker.writeFile('input.mp4', ctx.source.slice());
+    }
+
+    const progress = groups.map(() => 0);
+    const maxEnd = Math.max(...ctx.ranges.map((r) => r.end));
+    const report = () => {
+      const done = groups.reduce((sum, g, i) => sum + g.duration * progress[i], 0);
+      req.onProgress(0.02 + 0.78 * Math.min(1, done / ctx.duration), `encoding ${groups.length} parts`);
+    };
+    workers.forEach((worker, i) => {
+      worker.on('progress', ({ progress: raw }) => {
+        if (!Number.isFinite(raw)) return;
+        // each worker decodes from the start of the file up to its own last
+        // range, so its ratio is normalised by that span
+        const span = Math.max(0.1, groups[i].lastEnd / Math.max(0.1, maxEnd));
+        progress[i] = Math.min(1, Math.max(0, raw / span));
+        report();
+      });
+    });
+    req.onLog(`parallel encode: ${groups.length} workers, ${groups.map((g) => g.duration.toFixed(1)).join(' + ')} s`);
+
+    // the audio pass is a tenth of the video time but still minutes on a long
+    // recording: give it its own core when one is spare
+    const cores = navigator.hardwareConcurrency || 4;
+    const overlapAudio = ctx.hasAudio && cores >= groups.length + 2;
+    let audioWorker: Ffmpeg | null = null;
+    if (overlapAudio) {
+      audioWorker = await loadCore();
+      extra.push(audioWorker);
+      await audioWorker.writeFile('input.mp4', ctx.source.slice());
+    }
+
+    let cancelled = false;
+    const all = audioWorker ? [...workers, audioWorker] : workers;
+    const watchdog = window.setInterval(() => {
+      if (!req.cancelled.value) return;
+      cancelled = true;
+      all.forEach((w) => {
+        try {
+          w.terminate();
+        } catch {
+          /* already gone */
+        }
+      });
     }, 400);
     try {
-      await ffmpeg.exec(args);
+      const audioJob = audioWorker ? audioWorker.exec(audioArgs(ctx)) : Promise.resolve();
+      await Promise.all([
+        ...workers.map((worker, i) =>
+          worker.exec(partArgs(ctx, selectExpr(groups[i].ranges), frameCounts[i], `part${i}.mp4`)),
+        ),
+        audioJob,
+      ]);
+    } finally {
+      window.clearInterval(watchdog);
+    }
+    if (cancelled || req.cancelled.value) throw new Error('cancelled');
+    progress.fill(1);
+    report();
+
+    // every worker owns a private MEMFS, so the parts have to be copied into
+    // the instance that joins them — one at a time to keep memory flat
+    for (let i = 1; i < groups.length; i += 1) {
+      if (req.cancelled.value) throw new Error('cancelled');
+      const data = asBytes(await workers[i].readFile(`part${i}.mp4`));
+      if (data.byteLength < 512) throw new Error(`part ${i + 1} is empty`);
+      await main.writeFile(`part${i}.mp4`, data);
+      try {
+        workers[i].terminate();
+      } catch {
+        /* already gone */
+      }
+    }
+
+    if (ctx.hasAudio && !audioWorker) {
+      req.onProgress(0.82, 'cutting audio');
+      await main.exec(audioArgs(ctx));
+    }
+
+    if (audioWorker) {
+      const data = asBytes(await audioWorker.readFile('audio.m4a'));
+      await main.writeFile('audio.m4a', data);
+      try {
+        audioWorker.terminate();
+      } catch {
+        /* already gone */
+      }
+    }
+    req.onProgress(0.88, 'joining parts');
+    const list = groups.map((_, i) => `file 'part${i}.mp4'`).join('\n');
+    await main.writeFile('list.txt', new TextEncoder().encode(`${list}\n`));
+    await main.exec(['-y', '-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', 'video.mp4']);
+
+    req.onProgress(0.93, 'muxing');
+    const mux = ['-y', '-i', 'video.mp4'];
+    if (ctx.hasAudio) mux.push('-i', 'audio.m4a', '-map', '0:v:0', '-map', '1:a:0');
+    else mux.push('-map', '0:v:0');
+    // `-t` keeps the join frame-exact: concat rounds each part up to its last
+    // frame, so three parts can overshoot the programme by two frames
+    mux.push(
+      '-c', 'copy',
+      '-movflags', '+faststart',
+      '-shortest',
+      '-t', ctx.duration.toFixed(3),
+      'out.mp4',
+    );
+    await main.exec(mux);
+
+    const bytes = asBytes(await main.readFile('out.mp4'));
+    if (bytes.byteLength < 1024) throw new Error('ffmpeg produced an empty file');
+    req.onLog(`parallel output ${(bytes.byteLength / 1048576).toFixed(1)} MB`);
+    return bytes;
+  } finally {
+    extra.forEach((w) => {
+      try {
+        w.terminate();
+      } catch {
+        /* already gone */
+      }
+    });
+  }
+}
+
+async function encodeSequential(req: ExportRequest, ffmpeg: Ffmpeg, ctx: EncodeContext): Promise<Uint8Array> {
+  const watchdog = window.setInterval(() => {
+    if (req.cancelled.value) ffmpeg.terminate();
+  }, 400);
+  try {
+    ffmpeg.on('progress', ({ progress }) => {
+      if (Number.isFinite(progress)) {
+        req.onProgress(Math.min(0.99, Math.max(0.01, progress)), 'encoding');
+      }
+    });
+    try {
+      await ffmpeg.exec(sequentialArgs(ctx));
     } catch (err) {
       if (req.cancelled.value) throw new Error('cancelled');
       throw err;
     }
     if (req.cancelled.value) throw new Error('cancelled');
-    const data = await ffmpeg.readFile('out.mp4');
-    const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+    const bytes = asBytes(await ffmpeg.readFile('out.mp4'));
     if (bytes.byteLength < 1024) throw new Error('ffmpeg produced an empty file');
+    return bytes;
+  } finally {
+    window.clearInterval(watchdog);
+  }
+}
+
+async function exportWithFfmpeg(req: ExportRequest): Promise<Blob> {
+  req.onLog('loading ffmpeg.wasm core (single thread)');
+  const main = await loadCore();
+  if (req.cancelled.value) throw new Error('cancelled');
+  req.onLog('core ready');
+
+  const cleanup: Ffmpeg[] = [main];
+  try {
+    const response = await fetch(req.media.src);
+    if (!response.ok) throw new Error(`cannot read source video (${response.status})`);
+    const source = new Uint8Array(await response.arrayBuffer());
+    req.onLog(`source ${(source.byteLength / 1048576).toFixed(1)} MB`);
+    await main.writeFile('input.mp4', source.slice());
+
+    // Every kept range becomes one term of a select expression, so both streams
+    // are cut frame-accurately in a single decode/encode pass.
+    const ranges: Range[] = req.program.segments
+      .filter((seg) => seg.end - seg.start >= 0.02)
+      .map((seg) => ({ start: seg.start, end: seg.end }));
+    if (!ranges.length) throw new Error('nothing to export');
+    req.onLog(`${ranges.length} kept ranges`);
+
+    const probeLines: string[] = [];
+    main.on('log', ({ message }) => {
+      probeLines.push(message);
+      req.onLog(message);
+    });
+    // ask the demuxer for the stream header to learn the real frame rate
+    try {
+      await main.exec(['-hide_banner', '-i', 'input.mp4']);
+    } catch {
+      /* probing exits non-zero: the header is already in the log */
+    }
+    const rate = pickFps(parseFps(probeLines));
+    const hasAudio = probeLines.some((line) => /Stream #\d+:\d+.*: Audio:/.test(line));
+    req.onLog(`frame rate normalised to ${rate} fps${hasAudio ? '' : ' · no audio stream'}`);
+    const { chain: vf } = filterChain(req.crop, req.media, req.effects, req.height, rate);
+
+    const ctx: EncodeContext = {
+      ranges,
+      expr: selectExpr(ranges),
+      vf,
+      rate,
+      duration: Math.max(0.04, req.program.duration),
+      hasAudio,
+      encoder: ENCODERS[req.quality ?? 'balanced'],
+      source,
+    };
+    req.onLog(`video filter: ${vf || '(none)'} · x264 ${ctx.encoder.preset} crf${ctx.encoder.crf}`);
+
+    const workers = planWorkers(ctx);
+    if (workers >= 2) {
+      try {
+        const bytes = await encodeParallel(req, main, ctx, workers);
+        req.onProgress(1, 'done');
+        return new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'video/mp4' });
+      } catch (err) {
+        if (req.cancelled.value) throw err;
+        req.onLog(`parallel encode failed (${(err as Error).message}) — retrying on one worker`);
+        // a failed worker can leave the instance unusable: start clean
+        try {
+          main.terminate();
+        } catch {
+          /* already gone */
+        }
+        const fresh = await loadCore();
+        cleanup.push(fresh);
+        await fresh.writeFile('input.mp4', source.slice());
+        const bytes = await encodeSequential(req, fresh, ctx);
+        req.onProgress(1, 'done');
+        return new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'video/mp4' });
+      }
+    }
+
+    const bytes = await encodeSequential(req, main, ctx);
     req.onProgress(1, 'done');
     return new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'video/mp4' });
   } finally {
-    window.clearInterval(watchdog);
-    try {
-      ffmpeg.terminate();
-    } catch {
-      /* already terminated by the watchdog */
-    }
+    cleanup.forEach((instance) => {
+      try {
+        instance.terminate();
+      } catch {
+        /* already terminated */
+      }
+    });
   }
 }
 
